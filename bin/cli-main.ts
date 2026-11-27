@@ -45,7 +45,6 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
-import { fileURLToPath } from "node:url";
 import { adBlockFromFlags } from "../src/ad-block-config.js";
 import { accumulateAgentRun, emptyAgentRunTotals, formatAgentUsage } from "../src/agent-usage.js";
 import {
@@ -89,6 +88,7 @@ import { profileLabel, resolveProfileName } from "../src/profile-name.js";
 // `agentSystemPrompt` comes from the light prompt module, not index.js, which
 // would drag the whole browser/worker/vault graph in just to print a skill.
 import { agentSystemPrompt } from "../src/prompt.js";
+import { siblingScript } from "../src/runtime.js";
 import {
   clearTranscript,
   loadTranscript,
@@ -111,7 +111,7 @@ const require = createRequire(import.meta.url);
 // router split, `import.meta.url` is cli-main, which only exports `runCli` and
 // does nothing when executed. Point at the public entry so `__daemon` still
 // dispatches.
-const CLI_PATH = fileURLToPath(new URL("./betterwright.js", import.meta.url));
+const CLI_PATH = siblingScript(import.meta.url, "./betterwright.js");
 
 // What the CLI resolves from flags/env before the live-view layer validates
 // the expose preset and hashes the password. A type alias, so it keeps the

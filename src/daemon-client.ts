@@ -27,7 +27,7 @@ import {
   sessionName,
 } from "./daemon.js";
 import { profileLabel, resolveProfileName } from "./profile-name.js";
-import { bunInheritedExecArgv } from "./runtime.js";
+import { bunChildEnv, bunInheritedExecArgv } from "./runtime.js";
 import { isRecord, isString, type UntrustedValue, untrustedField } from "./untrusted-value.js";
 
 const CONNECT_TIMEOUT_MS = 1_000;
@@ -190,7 +190,7 @@ function spawnDaemon({ home, cliPath, config, profile }) {
       // `connectSessionDaemon({home})` that did not also set the env var would
       // spawn a daemon on the *default* socket while the client waits on the
       // custom one — they must agree on which home, hence which socket.
-      env: { ...process.env, BETTERWRIGHT_HOME: home, NODE_NO_WARNINGS: "1" },
+      env: bunChildEnv({ ...process.env, BETTERWRIGHT_HOME: home, NODE_NO_WARNINGS: "1" }),
     },
   );
   // The config rides stdin, never argv: provider refs can carry credentials

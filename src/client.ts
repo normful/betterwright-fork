@@ -11,7 +11,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import readline from "node:readline";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import type { HostConnection, HostTarget } from "../types/host.js";
 // The published declarations are hand-written (see AGENTS.md). Typing the
 // implementation against them turns a drift between the two into a compile
@@ -44,7 +44,7 @@ import { defaultLiveViewListen } from "./live-view.js";
 import { loadLiveViewConfig } from "./live-view-config.js";
 import { NetworkPolicy } from "./policy.js";
 import { profileDirFor, resolveProfileName } from "./profile-name.js";
-import { bunInheritedExecArgv, packageAddCommand } from "./runtime.js";
+import { bunChildEnv, bunInheritedExecArgv, packageAddCommand, siblingScript } from "./runtime.js";
 import { listSkills, skillHintsForPages } from "./skills.js";
 import {
   isBoolean,
@@ -56,7 +56,7 @@ import {
 } from "./untrusted-value.js";
 import { createLocalCredentialVault, LocalCredentialVault } from "./vault.js";
 
-const WORKER_PATH = fileURLToPath(new URL("./worker.js", import.meta.url));
+const WORKER_PATH = siblingScript(import.meta.url, "./worker.js");
 // The lane host-wide calls (live view, worker revival) queue on. A session can
 // never collide with it: session names are trimmed strings, and this is not.
 const HOST_LANE = Symbol("betterwright-host-lane");
@@ -255,7 +255,9 @@ function resolvePlaywrightCore() {
   return "";
 }
 
-const STEALTH_REGISTER_URL = new URL("./stealth-register.js", import.meta.url).href;
+const STEALTH_REGISTER_URL = pathToFileURL(
+  siblingScript(import.meta.url, "./stealth-register.js"),
+).href;
 
 /**
  * Resolve the opt-in Runtime.enable stealth fix. Precedence: an explicit
@@ -729,7 +731,7 @@ export class BetterWright {
       {
       cwd: process.versions.electron ? this._workerConfig().runtimeDir : path.dirname(WORKER_PATH),
       stdio: ["pipe", "pipe", "pipe"],
-      env,
+      env: bunChildEnv(env),
     });
     this._process = child;
     this._workerGeneration += 1;

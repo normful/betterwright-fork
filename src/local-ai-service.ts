@@ -6,13 +6,13 @@ import fs from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { mkdirPrivate } from "./fs-private.js";
 import { defaultHome } from "./home.js";
 import { decodeLocalPlan, draftDirectory, GIB, type LocalPlan, localInstallArtifacts, localModel, localPlanId, localRoot, modelDirectory, readLocalPlan, writeLocalJson } from "./local-ai.js";
 import { localRuntimeEnvironment, localRuntimeExecutable, verifyLocalArtifact, withLocalLock } from "./local-ai-install.js";
 import { localProcessInstance, localProcessIsGone } from "./local-ai-process.js";
+import { bunChildEnv, siblingScript } from "./runtime.js";
 import { isNumber, isString, type UntrustedValue, untrustedField } from "./untrusted-value.js";
 
 export const LOCAL_MODEL_ALIAS = "betterwright-local";
@@ -216,8 +216,8 @@ export async function ensureLocalService(plan: LocalPlan, home = defaultHome(), 
       const log = fs.openSync(logfile, "a", 0o600);
       logOffset = fs.fstatSync(log).size;
       try {
-        daemon = launch(process.execPath, [fileURLToPath(new URL("../bin/betterwright.js", import.meta.url)), "__local-ai", planId], {
-          env: { ...process.env, BETTERWRIGHT_HOME: home }, detached: true, windowsHide: true, stdio: ["ignore", log, log],
+        daemon = launch(process.execPath, [siblingScript(import.meta.url, "../bin/betterwright.js"), "__local-ai", planId], {
+          env: bunChildEnv({ ...process.env, BETTERWRIGHT_HOME: home }), detached: true, windowsHide: true, stdio: ["ignore", log, log],
         });
         daemon.on("error", error => { launchFailure = error.message; });
         daemonInstance = localProcessInstance(daemon.pid || 0) || "";

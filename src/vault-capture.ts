@@ -13,8 +13,10 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
+import { siblingScript } from "./runtime.js";
+
 const SENSOR_SOURCE = fs.readFileSync(
-  new URL("./vault-sensor.js", import.meta.url),
+  siblingScript(import.meta.url, "./vault-sensor.js"),
   "utf8",
 );
 const BINDING_NAME = "__bwVaultEvent";

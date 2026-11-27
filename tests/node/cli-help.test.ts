@@ -238,10 +238,13 @@ test("mcp help registers the server with bunx, not npx", async () => {
 
 test("the daemon child is the thin CLI router, not a silent cli-main export", () => {
   const source = fs.readFileSync(path.join(root, "bin", "cli-main.ts"), "utf8");
-  assert.match(source, /new URL\("\.\/betterwright\.js", import\.meta\.url\)/);
+  assert.match(
+    source,
+    /const CLI_PATH = siblingScript\(import\.meta\.url, "\.\/betterwright\.js"\);/,
+  );
   assert.doesNotMatch(
     source,
-    /const CLI_PATH = fileURLToPath\(import\.meta\.url\)/,
+    /const CLI_PATH = (?:fileURLToPath\(import\.meta\.url\)|siblingScript\(import\.meta\.url, "\.\/cli-main\.js"\))/,
   );
 });
 

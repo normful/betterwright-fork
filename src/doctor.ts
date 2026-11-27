@@ -8,7 +8,6 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { loadCodexAuth, loadGrokAuth } from "./auth.js";
 import { configuredDefaultProvider, configuredProviderChain } from "./browser-config.js";
@@ -33,6 +32,7 @@ import {
   runtimeLabel,
   runtimeSupported,
   runtimeVersion,
+  siblingScript,
 } from "./runtime.js";
 import { staleAgentSkillReport } from "./skill-install.js";
 
@@ -70,7 +70,7 @@ export async function doctorReport() {
       /* ignore */
     }
   }
-  const worker = fileURLToPath(new URL("./worker.js", import.meta.url));
+  const worker = siblingScript(import.meta.url, "./worker.js");
   const workerOk = fs.existsSync(worker);
   const stealth = stealthDriverVersion();
   let chromiumFork = null;

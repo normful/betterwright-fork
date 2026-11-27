@@ -3,6 +3,7 @@
 // Bun ignores NODE_OPTIONS, so worker/daemon spawns that used to inherit
 // `--import` through that env var have to put the flags on argv instead.
 
+import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 
 export const PINNED_BUN_VERSION = "1.4.0";
@@ -49,6 +50,37 @@ export function packageAddCommand(packageName, globalInstall = false) {
     return globalInstall ? `bun add -g ${packageName}` : `bun add ${packageName}`;
   }
   return globalInstall ? `npm install -g ${packageName}` : `npm install ${packageName}`;
+}
+
+/**
+ * A sibling script resolved from `moduleUrl`, compiled or from source.
+ *
+ * Child processes are spawned by file path: the worker, the daemon CLI, the
+ * stealth `--import` hook, and the injected vault sensor. Those files ship as
+ * `.js` beside their module in the package and in `dist/`, but a checkout has
+ * only the `.ts`. Pi loads the extension straight from `src/pi-extension.ts`, so
+ * a hardcoded `.js` sibling resolves to a file that does not exist there.
+ */
+export function siblingScript(moduleUrl, name) {
+  const compiled = fileURLToPath(new URL(name, moduleUrl));
+  if (fs.existsSync(compiled)) return compiled;
+  const source = compiled.replace(/\.js$/, ".ts");
+  return source !== compiled && fs.existsSync(source) ? source : compiled;
+}
+
+/**
+ * Child-process environment that runs a script on a compiled Bun host.
+ *
+ * A host built as a Bun single-file executable — Pi ships as one — treats every
+ * argument as input to itself, so `spawn(process.execPath, [script])` starts the
+ * host again instead of the script, and the child never answers. `BUN_BE_BUN=1`
+ * makes that binary behave as plain Bun, which also lets it run a `.ts` script
+ * directly. Harmless on a real Bun runtime, so it is set whenever the runtime is
+ * Bun rather than only when the binary is known to be compiled.
+ */
+export function bunChildEnv(env) {
+  if (!runtimeIsBun() || env.BUN_BE_BUN) return env;
+  return { ...env, BUN_BE_BUN: "1" };
 }
 
 /** `--import` flags from NODE_OPTIONS, as argv pairs Bun will honor. */

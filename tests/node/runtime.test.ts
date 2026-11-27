@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
+  bunChildEnv,
   bunInheritedExecArgv,
   bunVersion,
   importFlagsFromNodeOptions,
@@ -15,6 +16,7 @@ import {
   runtimeIsBun,
   runtimeLabel,
   runtimeSupported,
+  siblingScript,
 } from "../../dist/src/runtime.js";
 
 function bunPreloadPath(fileUrl) {
@@ -79,4 +81,31 @@ test("Bun can preload a NODE_OPTIONS file URL whose path contains a tilde", () =
 test("packageAddCommand matches the host package manager", () => {
   assert.equal(packageAddCommand("x"), "bun add x");
   assert.equal(packageAddCommand("x", true), "bun add -g x");
+});
+
+test("siblingScript resolves the compiled sibling or the checkout source", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bw-sibling-"));
+  const moduleUrl = pathToFileURL(path.join(dir, "client.js")).href;
+  try {
+    // A checkout: only the TypeScript source is on disk.
+    fs.writeFileSync(path.join(dir, "worker.ts"), "export {};\n");
+    assert.equal(siblingScript(moduleUrl, "./worker.js"), path.join(dir, "worker.ts"));
+
+    // The package and `dist/`: the compiled file wins when both exist.
+    fs.writeFileSync(path.join(dir, "worker.js"), "export {};\n");
+    assert.equal(siblingScript(moduleUrl, "./worker.js"), path.join(dir, "worker.js"));
+
+    // Neither: return the compiled name so the spawn error names the file the
+    // caller expected instead of a path this helper invented.
+    assert.equal(siblingScript(moduleUrl, "./missing.js"), path.join(dir, "missing.js"));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("bunChildEnv makes a compiled Bun host run the child script", () => {
+  assert.equal(bunChildEnv({}).BUN_BE_BUN, "1");
+  assert.equal(bunChildEnv({ BETTERWRIGHT_HOME: "/tmp/x" }).BETTERWRIGHT_HOME, "/tmp/x");
+  const explicit = { BUN_BE_BUN: "0" };
+  assert.equal(bunChildEnv(explicit), explicit, "an explicit value is left untouched");
 });
