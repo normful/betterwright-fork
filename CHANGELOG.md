@@ -9,14 +9,39 @@ Releases before 1.1.3 predate this file; their notes live on the
 
 ## [Unreleased]
 
+### Added
+
+- The Pi extension ships its operating guidance as an Agent Skill,
+  `pi-skills/betterwright-browser`, declared in the package's `pi.skills`
+  manifest. Pi advertises the skill by name and description and loads it only
+  when a task needs it, so the guidance no longer occupies every request.
+
 ### Changed
 
-- The native Pi extension now appends its operating guidance as a separate
-  system prompt part when the host passes the system prompt as an array of
-  parts, instead of joining every part into one string. Hosts place provider
-  prompt-cache breakpoints between parts, so the host's stable parts keep their
-  cached prefix. A string or missing system prompt is still joined with the
-  guidance as before.
+- The Pi extension registers `browser`, `browser_evidence`, `browser_visibility`,
+  and `browser_login` with `deferred` exposure instead of `direct`. Their
+  always-on prose drops from 9,763 characters to 342, and a host reaches them
+  through codemode's `searchTools()`, `tool_search`, or by naming them in
+  `--tools`/`defaultTools`. On stock Pi settings (`read`, `bash`, `edit`,
+  `write`) they are no longer reachable at all.
+- The Pi `browser` tool saves remote files without asking:
+  `BETTERWRIGHT_PI_DOWNLOAD_POLICY` now defaults to `allow`, and `deny` blocks
+  downloads without blocking browsing. Provider and attached browsers stay
+  denied.
+- The Pi extension no longer injects a system prompt, so
+  `createPiExtension({ guardrails })` has no effect; it warns at session start.
+  Use `agentSystemPrompt()` or `runAgentTask({ guardrails })` instead.
+- Reaching the Pi step budget no longer withdraws the tools. Every further
+  browser call throws.
+
+### Removed
+
+- The Pi `browser_download` tool; the Pi `browser` tool is now the download
+  surface. The MCP server keeps its own `browser_download`.
+
+### Deprecated
+
+- `PiExtensionOptions.guardrails`, which now does nothing on the Pi path.
 
 ## [2.9.1] - 2026-11-04
 

@@ -15,6 +15,23 @@ External hosts can read packs on demand; the built-in loop currently loads
 matching bodies only at task start. One set of files and one format serve
 either driver, with different loading paths.
 
+## Two kinds of skill ship in this package
+
+`skills/` holds runtime packs. `pi-skills/` holds an Agent Skill for the Pi
+Coding Agent, declared in the package's `pi.skills` manifest and discovered by
+Pi itself.
+
+| Directory | Read by | Loaded |
+| --- | --- | --- |
+| `skills/` | `betterwright exec`, the console, `runAgentTask()`, and any host that reads files | when a page URL or task keyword matches, or when a host opens the file |
+| `pi-skills/` | Pi, through the `pi.skills` manifest entry | Pi lists the name and description in its system prompt, then loads `SKILL.md` when the task matches; `/skill:betterwright-browser` forces it |
+
+Both are a directory with a `SKILL.md`, but the frontmatter differs: Pi reads
+the Agent Skills fields (`name`, `description`, `license`, `compatibility`,
+`metadata`, `allowed-tools`, `disable-model-invocation`) and ignores `autoInject`
+and `siteSpecific`. Do not register `skills/` as `pi.skills` — those packs are
+per-site guidance, not a tool manual.
+
 ## What a pack looks like
 
 A skill is a directory with a `SKILL.md`:
