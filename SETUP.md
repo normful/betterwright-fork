@@ -162,9 +162,10 @@ Then do **§5**.
 BetterWright declares its native extension in the package's `pi.extensions`
 manifest and its operating guidance as the `betterwright-browser` Agent Skill in
 `pi.skills`. The extension registers `betterwright_browser`,
-`betterwright_browser_evidence`, `betterwright_browser_visibility`, and — when
-the credential vault is enabled — `betterwright_browser_login`, keeps one
-BetterWright session alive, and attaches screenshots as vision content.
+`betterwright_browser_evidence`, `betterwright_browser_visibility`,
+`betterwright_browser_stop`, and — when the credential vault is enabled —
+`betterwright_browser_login`, keeps one BetterWright session alive, and attaches
+screenshots as vision content.
 
 Every tool is registered with `deferred` exposure, so nothing about it rides on
 the request until the host reaches it. The guidance is a skill pi advertises by
@@ -201,6 +202,17 @@ remain. Selecting the current mode keeps tabs. Current evidence proofs are
 reset after a restart. This control does not select a profile; identity stays
 in host configuration. Visibility control applies to locally launched
 browsers; remote, attached, and caller-supplied browsers remain host-controlled.
+
+The `betterwright_browser_stop` tool takes no arguments and stops the session's
+browser and its worker process, which is the memory a long-lived session
+otherwise keeps: a headless Chromium plus its worker costs roughly 1.3 GB of
+resident memory while idle. `/betterwright-stop` does the same from the prompt,
+and a snippet can call `stopBrowser()` from inside a `betterwright_browser` call
+— that request is honoured once the call's result is in hand, since a snippet
+cannot stop the process running it. Open tabs and in-memory page state are
+lost; persistent cookies, storage, and logins remain, and the next browser call
+starts a fresh worker. Evidence proofs are reset because they describe the tabs
+that just went away.
 
 ### Evidence history in 2.9.0
 

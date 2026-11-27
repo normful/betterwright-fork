@@ -53,6 +53,8 @@ interface SandboxExecution {
   acceptingCredentialTasks: boolean;
   credentialTasks: unknown[];
   pageEvents: WorkerRealm["pageEvents"];
+  /** Set by `stopBrowser()`; the host stops the browser once this call returns. */
+  stopRequested: boolean;
 }
 
 interface WorkerSandboxDeps extends
@@ -543,6 +545,13 @@ export function createWorkerSandbox({
       await stopPageRecording(entry[1]);
       await entry[1].close();
       return { closed: true, pageId: entry[0] };
+    });
+    // A snippet cannot stop the process that is running it, so this records the
+    // request and returns: the host closes the browser and its worker once this
+    // call's result is in hand, and the next call starts a fresh worker.
+    sandbox.stopBrowser = realm.safeFunction(() => {
+      execution.stopRequested = true;
+      return { stopping: true, note: "The browser stops after this call returns." };
     });
     sandbox.snapshot = realm.safeFunction(async (options) => {
       const page = await ensureSessionPage(session);

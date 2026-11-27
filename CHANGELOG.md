@@ -11,6 +11,15 @@ Releases before 1.1.3 predate this file; their notes live on the
 
 ### Added
 
+- **The Pi extension can stop its browser.** `betterwright_browser_stop` and
+  `/betterwright-stop` take the session's browser and its worker down, which is
+  the 1.3 GB a long-lived idle headless browser otherwise holds; the CLI cannot
+  do this for a Pi-hosted session, because that browser belongs to the
+  extension's own worker rather than to a daemon. A snippet can also call
+  `stopBrowser()`, honoured once that call's result is in hand, since a snippet
+  cannot stop the process running it. Open tabs go; cookies, storage, and
+  logins stay; the next browser call starts a fresh worker. Evidence proofs are
+  reset, as they describe the tabs that just went away.
 - The Pi extension ships its operating guidance as an Agent Skill,
   `pi-skills/betterwright-browser`, declared in the package's `pi.skills`
   manifest. Pi advertises the skill by name and description and loads it only

@@ -32,6 +32,14 @@ export const PI_VISIBILITY_PARAMETERS = {
   required: ["mode"],
 };
 
+// Stopping takes no arguments: it acts on this session's browser, never on a
+// named one.
+export const PI_STOP_PARAMETERS = {
+  type: "object",
+  additionalProperties: false,
+  properties: {},
+};
+
 export const PI_EVIDENCE_PARAMETERS = {
   type: "object",
   additionalProperties: false,
@@ -100,6 +108,9 @@ const EVIDENCE_DESCRIPTION =
 const VISIBILITY_DESCRIPTION =
   "Set browser visibility: visible, headless, or offscreen.";
 
+const STOP_DESCRIPTION =
+  "Stop this session's browser and its worker, freeing its memory. Open tabs are lost; persistent cookies, storage, and logins remain, and the next browser call starts a fresh worker.";
+
 const DEFERRED_TOOL_METADATA = {
   exposure: "deferred",
   executionMode: "sequential",
@@ -117,6 +128,7 @@ const PI_TOOL_NAMES = {
   login: "betterwright_browser_login",
   evidence: "betterwright_browser_evidence",
   visibility: "betterwright_browser_visibility",
+  stop: "betterwright_browser_stop",
 } as const;
 
 function envBoolean(name, fallback) {
@@ -588,6 +600,50 @@ export function createPiExtension(options: any = {}) {
       return browser;
     }
 
+    // A replaced worker means new tabs, so proofs taken against the old ones
+    // cannot certify anything any more.
+    function resetEvidenceForLostTabs() {
+      startPromise = null;
+      pendingStartWarning = "";
+      for (const item of evidenceChecklist.values()) {
+        item.status = "pending";
+        item.evidence = null;
+        item.proofStep = null;
+        item.proofUrl = null;
+        item.proofArtifacts = [];
+      }
+      currentChecklistAudited = false;
+    }
+
+    // Graceful counterpart to killing the worker by pid: the client takes the
+    // worker down, the worker closes its browser, and the next call starts a
+    // fresh worker on the same persistent profile.
+    async function stopBrowser({ reason }) {
+      if (options.browser) {
+        throw new Error("A caller-supplied browser must be stopped by its host.");
+      }
+      if (!browser) {
+        return {
+          ok: true,
+          stopped: false,
+          reason,
+          tabsLost: false,
+          message: "No browser was running for this session; nothing to stop.",
+        };
+      }
+      await browser.close({ restart: true, endLiveView: true });
+      resetEvidenceForLostTabs();
+      return {
+        ok: true,
+        stopped: true,
+        reason,
+        tabsLost: true,
+        message:
+          "Browser stopped: its worker and browser process exited. Open tabs and in-memory page state are gone; " +
+          "persistent cookies, storage, and logins remain, and the next browser call starts a fresh worker.",
+      };
+    }
+
     async function setVisibility(params, signal) {
       if (signal?.aborted) throw new Error("Browser visibility change cancelled.");
       if (!isRecord(params) || Object.keys(params).some(key => key !== "mode")) {
@@ -610,17 +666,7 @@ export function createPiExtension(options: any = {}) {
         await browser.close({ restart: true, endLiveView: true });
         browser.headless = headless;
         browser.headedInvisible = headedInvisible;
-        startPromise = null;
-        pendingStartWarning = "";
-        // Proofs describe the old tabs and cannot certify a fresh browser.
-        for (const item of evidenceChecklist.values()) {
-          item.status = "pending";
-          item.evidence = null;
-          item.proofStep = null;
-          item.proofUrl = null;
-          item.proofArtifacts = [];
-        }
-        currentChecklistAudited = false;
+        resetEvidenceForLostTabs();
       }
       const instance = await getBrowser();
       const launch = await instance.run("return { visibility: await page.evaluate(() => document.visibilityState) }", { session });
@@ -638,6 +684,23 @@ export function createPiExtension(options: any = {}) {
     }
 
     pi.registerTool({
+      name: PI_TOOL_NAMES.stop,
+      label: "BetterWright Browser Stop",
+      description: STOP_DESCRIPTION,
+      ...DEFERRED_TOOL_METADATA,
+      annotations: { destructiveHint: true },
+      parameters: PI_STOP_PARAMETERS,
+      execute: (_id, _params, signal) =>
+        serializeOperation(async () => {
+          if (signal?.aborted) throw new Error("Browser stop cancelled.");
+          const details = await stopBrowser({ reason: "tool" });
+          return { content: [{ type: "text", text: JSON.stringify(details) }], details };
+        }),
+      renderCall: makeRenderCall(PI_TOOL_NAMES.stop),
+      renderResult: summaryRenderResult,
+    });
+
+    pi.registerTool({
       name: PI_TOOL_NAMES.visibility,
       label: "BetterWright Browser Visibility",
       description: VISIBILITY_DESCRIPTION,
@@ -650,6 +713,13 @@ export function createPiExtension(options: any = {}) {
     });
     const registerCommand = pi.registerCommand;
     if (isCallable(registerCommand)) {
+      pi.registerCommand("betterwright-stop", {
+        description: "Stop this session's browser and its worker, freeing their memory. Open tabs are lost.",
+        handler: async (_args, ctx) => {
+          const result = await serializeOperation(() => stopBrowser({ reason: "command" }));
+          ctx.ui.notify(result.message, result.ok ? "info" : "error");
+        },
+      });
       pi.registerCommand("betterwright-visibility", {
         description: "Set browser visibility: visible, headless, or offscreen. Changing mode loses open tabs.",
         handler: async (args, ctx) => {
@@ -695,6 +765,19 @@ export function createPiExtension(options: any = {}) {
           ...(combined.warnings || []),
         ];
         pendingStartWarning = "";
+      }
+      // A snippet that called `stopBrowser()` asked for the browser to go away
+      // once its result was in hand; this is where that happens. A browser the
+      // host supplied must not be stopped here, so that refusal downgrades to a
+      // warning rather than failing a call whose work already succeeded.
+      if (combined.stopRequested) {
+        let stopNote;
+        try {
+          stopNote = (await stopBrowser({ reason: "snippet" })).message;
+        } catch (error) {
+          stopNote = `stopBrowser() was ignored: ${error instanceof Error ? error.message : String(error)}`;
+        }
+        combined.warnings = [...(combined.warnings || []), stopNote];
       }
       if (afterRun) await afterRun(combined, step);
       let traceWarning = "";

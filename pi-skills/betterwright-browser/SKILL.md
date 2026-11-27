@@ -1,6 +1,6 @@
 ---
 name: betterwright-browser
-description: "Drive a real, policy-guarded browser: navigation, search, forms, sign-in, checkout, data gathering, and multi-page research on live sites. Use when a task needs live web pages instead of fetching. Provides betterwright_browser (async Playwright JavaScript in one persistent session), betterwright_browser_evidence (requirement-linked proof screenshots), betterwright_browser_login (vault-backed credential fill that never returns the secret), and betterwright_browser_visibility (visible, headless, or offscreen). Read this before the first browser call."
+description: "Drive a real, policy-guarded browser: navigation, search, forms, sign-in, checkout, data gathering, and multi-page research on live sites. Use when a task needs live web pages instead of fetching. Provides betterwright_browser (async Playwright JavaScript in one persistent session), betterwright_browser_evidence (requirement-linked proof screenshots), betterwright_browser_login (vault-backed credential fill that never returns the secret), betterwright_browser_visibility (visible, headless, or offscreen), and betterwright_browser_stop (shut the browser down and free its memory). Read this before the first browser call."
 ---
 
 # Driving the BetterWright browser
@@ -132,6 +132,16 @@ only when the user wants to see the browser or the operator asked for a mode.
 Changing mode restarts the browser: open tabs and page state are lost, cookies
 and logins survive, and every unconsumed evidence proof is reset. The
 `/betterwright-visibility` command does the same thing.
+
+## Stopping the browser
+
+`betterwright_browser_stop` (or `/betterwright-stop`) stops the session's
+browser and its worker and frees their memory; an idle headless browser costs
+roughly 1.3 GB. Use it when the operator asks for the browser to be shut down or
+when a long task is finished and the session will sit idle. Open tabs are lost,
+logins survive, and the next call starts a fresh worker — so never call it in
+the middle of a task that still needs its tabs. Inside a snippet, `stopBrowser()`
+requests the same shutdown after the call returns.
 
 ## Recording and media
 

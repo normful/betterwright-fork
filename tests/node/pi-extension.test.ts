@@ -78,6 +78,7 @@ class FakeBrowser {
   startFails: boolean;
   vault: any;
   proofUrls: string[];
+  stopOnRun: boolean;
 
   constructor({
     screenshot,
@@ -85,12 +86,14 @@ class FakeBrowser {
     startFails = false,
     vault = {},
     proofUrls = [],
+    stopOnRun = false,
   }: {
     screenshot?: string;
     downloadPolicy?: string;
     startFails?: boolean;
     vault?: Record<string, never> | null;
     proofUrls?: string[];
+    stopOnRun?: boolean;
   } = {}) {
     this.calls = [];
     this.fills = [];
@@ -100,6 +103,7 @@ class FakeBrowser {
     this.startFails = startFails;
     this.vault = vault;
     this.proofUrls = [...proofUrls];
+    this.stopOnRun = stopOnRun;
   }
 
   async fillCredential(options) {
@@ -141,12 +145,14 @@ class FakeBrowser {
           : [],
       };
     }
-    return {
+    const base = {
       ok: true,
       result: { value: 42 },
       pages: [{ url: "https://example.com/result", active: true }],
       artifacts: [],
     };
+    // The real worker reports this when a snippet called stopBrowser().
+    return this.stopOnRun ? { ...base, stopRequested: true } : base;
   }
 
   async close() {
@@ -175,6 +181,7 @@ test("native Pi extension registers persistent tools and records its supplied st
     })(pi);
 
     assert.deepEqual([...pi.tools.keys()], [
+      "betterwright_browser_stop",
       "betterwright_browser_visibility",
       "betterwright_browser",
       "betterwright_browser_login",
@@ -631,4 +638,40 @@ test("native Pi extension reports invalid configuration and recovers from start 
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
+});
+
+test("native Pi extension stops the session browser on request", async () => {
+  const idlePi = new FakePi();
+  createPiExtension({ autoScreenshot: false, browserOptions: { vault: false } })(idlePi);
+  const idleStop = idlePi.tools.get("betterwright_browser_stop");
+  assert.ok(idleStop, "the stop tool is registered");
+  assert.deepEqual(Object.keys(idleStop.parameters.properties), []);
+  assert.equal(idleStop.parameters.additionalProperties, false);
+  assert.ok(idlePi.commands.has("betterwright-stop"), "the /betterwright-stop command is registered");
+  const idle = await idleStop.execute("stop-0", {});
+  assert.equal(idle.details.stopped, false, "nothing has launched yet, so there is nothing to stop");
+
+  // A host-supplied browser belongs to its host: the explicit tool refuses
+  // rather than killing a process this extension does not own.
+  const hostPi = new FakePi();
+  createPiExtension({ browser: new FakeBrowser(), autoScreenshot: false })(hostPi);
+  await assert.rejects(
+    () => hostPi.tools.get("betterwright_browser_stop").execute("stop-1", {}),
+    /stopped by its host/,
+  );
+
+  // A snippet calling stopBrowser() asks for the same shutdown, and a refusal
+  // there downgrades to a warning because the call's work already succeeded.
+  const browser = new FakeBrowser({ stopOnRun: true });
+  const pi = new FakePi();
+  createPiExtension({ browser, autoScreenshot: false })(pi);
+  const result = await pi.tools.get("betterwright_browser").execute("call-1", {
+    code: "return stopBrowser()",
+    note: "stop after this call",
+  });
+  assert.equal(result.details.ok, true);
+  assert.ok(
+    (result.details.warnings || []).some((warning) => warning.includes("stopped by its host")),
+    JSON.stringify(result.details.warnings),
+  );
 });

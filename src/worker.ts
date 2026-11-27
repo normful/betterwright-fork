@@ -2427,6 +2427,7 @@ async function execute(message) {
     acceptingCredentialTasks: true,
     credentialTasks: [],
     pageEvents,
+    stopRequested: false,
   };
   // Give back this execute's claim on the shared download gate, at most once,
   // whether the snippet succeeded, threw, or timed out.
@@ -2585,6 +2586,9 @@ async function execute(message) {
     };
     if (webagents) Object.assign(envelopeOptions, { webagents });
     if (ui) Object.assign(envelopeOptions, { ui });
+    // `stopBrowser()` inside the snippet: tell the host so it can take this
+    // worker and its browser down after the result is delivered.
+    if (execution.stopRequested) Object.assign(envelopeOptions, { stopRequested: true });
     sendResult(
       await buildEnvelope(session, message, started, envelopeOptions),
     );
