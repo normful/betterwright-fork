@@ -216,6 +216,29 @@ changes, because it is now false for the Pi path. `src/prompt.ts` still serves
 `bun run check:build`, then a manual `pi -e ./dist/src/pi-extension.js` session
 to confirm the skill is listed and a browser call can be reached.
 
+## Implementation record
+
+Landed on `feat/pi-guidance-skill` in four commits. What was verified and what
+was not:
+
+- **Verified.** `bun run lint`, `bun run typecheck`, `bun run test:types`,
+  `bun run test:unit` (1341 pass, 24 skip, 0 fail under the pinned Bun 1.4.0),
+  and `bun run check:build` all pass. pi's own loader reads
+  `pi-skills/betterwright-browser` with zero diagnostics (description 502
+  chars), and `npm pack --dry-run` lists all four skill files, since
+  `check-package.ts` was deliberately left alone.
+- **Verified in source, not in a live session.** `--tools <name>`
+  declares a `deferred` tool, because `_isActivatable` returns true for
+  non-MCP names and `_applyToolLoadout` excludes only `hidden`. No interactive
+  Pi session was run.
+- **Untested.** The `allow` default itself: the extension constructs its own
+  `BetterWright`, which the test fakes replace, so the resolver's fallback has
+  no injection point. `tests/node/pi-extension.test.ts` covers the grant under
+  `ask` and its absence under `deny`, not the default.
+- **Accepted consequence.** `benchmarks/online-mind2web/runner.ts` still passes
+  `--no-skills` and `--tools browser,browser_download,browser_evidence`, so the
+  benchmark runs without the skill and with one silently ignored tool name.
+
 ## Risks
 
 - **Stock settings reach nothing.** `defaultTools` is `read`, `bash`, `edit`,
