@@ -1,7 +1,8 @@
 # The evidence checklist
 
-`browser_evidence` records requirement-linked proof frames for one journey at a
-time, so a final answer can only claim what a screenshot actually showed.
+`betterwright_browser_evidence` records requirement-linked proof frames for one
+journey at a time, so a final answer can only claim what a screenshot actually
+showed.
 
 ## Operations
 
@@ -56,5 +57,5 @@ $200 and its amenities list shows a pool.
 `prove` consumes a browser step like any other browser call. When
 `BETTERWRIGHT_PI_REQUIRE_EVIDENCE` is set, no browser call runs until a
 checklist is initialized, and a finished turn with pending requirements is
-nudged back into work (up to twice). `browser_evidence` itself is exempt from the
-initialization gate.
+nudged back into work (up to twice). `betterwright_browser_evidence` itself is
+exempt from the initialization gate.

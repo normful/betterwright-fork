@@ -109,6 +109,16 @@ const DEFERRED_TOOL_METADATA = {
   },
 } as const;
 
+// The registered names are the model-facing contract: pi matches --tools and
+// defaultTools entries against them exactly and silently ignores one that
+// matches nothing, so every message below has to name the same strings.
+const PI_TOOL_NAMES = {
+  browser: "betterwright_browser",
+  login: "betterwright_browser_login",
+  evidence: "betterwright_browser_evidence",
+  visibility: "betterwright_browser_visibility",
+} as const;
+
 function envBoolean(name, fallback) {
   const raw = String(process.env[name] || "").trim().toLowerCase();
   if (TRUE_VALUES.has(raw)) return true;
@@ -581,7 +591,7 @@ export function createPiExtension(options: any = {}) {
     async function setVisibility(params, signal) {
       if (signal?.aborted) throw new Error("Browser visibility change cancelled.");
       if (!isRecord(params) || Object.keys(params).some(key => key !== "mode")) {
-        throw new TypeError("browser_visibility accepts only mode.");
+        throw new TypeError(`${PI_TOOL_NAMES.visibility} accepts only mode.`);
       }
       const mode = untrustedField(params, "mode");
       if (mode !== "visible" && mode !== "headless" && mode !== "offscreen") {
@@ -628,19 +638,19 @@ export function createPiExtension(options: any = {}) {
     }
 
     pi.registerTool({
-      name: "browser_visibility",
+      name: PI_TOOL_NAMES.visibility,
       label: "BetterWright Browser Visibility",
       description: VISIBILITY_DESCRIPTION,
       ...DEFERRED_TOOL_METADATA,
       annotations: { destructiveHint: true },
       parameters: PI_VISIBILITY_PARAMETERS,
       execute: (_id, params, signal) => serializeOperation(() => setVisibility(params, signal)),
-      renderCall: makeRenderCall("browser_visibility"),
+      renderCall: makeRenderCall(PI_TOOL_NAMES.visibility),
       renderResult: summaryRenderResult,
     });
     const registerCommand = pi.registerCommand;
     if (isCallable(registerCommand)) {
-      pi.registerCommand("browser-visibility", {
+      pi.registerCommand("betterwright-visibility", {
         description: "Set browser visibility: visible, headless, or offscreen. Changing mode loses open tabs.",
         handler: async (args, ctx) => {
           const result = await serializeOperation(() => setVisibility({ mode: String(args).trim() }, undefined));
@@ -653,7 +663,7 @@ export function createPiExtension(options: any = {}) {
       if (signal?.aborted) throw new Error("Browser call cancelled.");
       if (requireEvidence && !checklistInitialized) {
         throw new Error(
-          "Initialize browser_evidence with every atomic task requirement before browsing.",
+          `Initialize ${PI_TOOL_NAMES.evidence} with every atomic task requirement before browsing.`,
         );
       }
       if (stepCount >= maxSteps) {
@@ -671,7 +681,7 @@ export function createPiExtension(options: any = {}) {
         approvedDownloads: instance.downloadPolicy !== "deny",
       });
       let observation = null;
-      if (toolName !== "browser_evidence" && autoScreenshot && piImageArtifacts(result).length === 0) {
+      if (toolName !== PI_TOOL_NAMES.evidence && autoScreenshot && piImageArtifacts(result).length === 0) {
         observation = await instance.run(
           'const artifact = await screenshot({ kind: "debug", name: "pi-observation" }); return { artifact, url: page.url(), title: await page.title() }',
           { session, note: "Capturing the current browser state" },
@@ -758,12 +768,12 @@ export function createPiExtension(options: any = {}) {
         const existing = currentChecklistState();
         if (checklistInitialized && !existing.ready) {
           throw new Error(
-            "browser_evidence cannot replace a pending checklist; prove every requirement and audit it while ready first.",
+            `${PI_TOOL_NAMES.evidence} cannot replace a pending checklist; prove every requirement and audit it while ready first.`,
           );
         }
         if (checklistInitialized && !existing.audited) {
           throw new Error(
-            "browser_evidence cannot replace a ready checklist before it has been audited.",
+            `${PI_TOOL_NAMES.evidence} cannot replace a ready checklist before it has been audited.`,
           );
         }
         if (!Array.isArray(params.requirements) || !params.requirements.length) {
@@ -812,12 +822,12 @@ export function createPiExtension(options: any = {}) {
         completionNudges = 0;
         return checklistResult({
           instruction:
-            "Browse until each item is visibly established, then use browser_evidence prove on the page that shows it.",
+            `Browse until each item is visibly established, then use ${PI_TOOL_NAMES.evidence} prove on the page that shows it.`,
         });
       }
 
       if (!checklistInitialized) {
-        throw new Error("Initialize browser_evidence before proving or auditing.");
+        throw new Error(`Initialize ${PI_TOOL_NAMES.evidence} before proving or auditing.`);
       }
       if (operation === "audit") {
         if (currentChecklistState().ready) currentChecklistAudited = true;
@@ -829,7 +839,7 @@ export function createPiExtension(options: any = {}) {
         });
       }
       if (operation !== "prove") {
-        throw new Error(`Unsupported browser_evidence operation: ${operation}`);
+        throw new Error(`Unsupported ${PI_TOOL_NAMES.evidence} operation: ${operation}`);
       }
       if (!Array.isArray(params.proofs) || !params.proofs.length) {
         throw new Error("prove requires at least one proof item.");
@@ -850,7 +860,7 @@ export function createPiExtension(options: any = {}) {
       });
       const note = `PROOF ${proofs.map((proof) => `${proof.id}: ${proof.evidence}`).join(" | ")}`;
       return executeBrowser(
-        "browser_evidence",
+        PI_TOOL_NAMES.evidence,
         {
           code:
             'const artifact = await screenshot({ kind: "proof", name: "pi-evidence" }); return { artifact, url: page.url(), title: await page.title() }',
@@ -884,21 +894,21 @@ export function createPiExtension(options: any = {}) {
     }
 
     pi.registerTool({
-      name: "browser",
+      name: PI_TOOL_NAMES.browser,
       label: "BetterWright Browser",
       description: BROWSER_DESCRIPTION,
       ...DEFERRED_TOOL_METADATA,
       annotations: { openWorldHint: true },
       parameters: PI_BROWSER_PARAMETERS,
       execute: (_id, params, signal) =>
-        serializeOperation(() => executeBrowser("browser", params, signal)),
-      renderCall: makeRenderCall("browser"),
+        serializeOperation(() => executeBrowser(PI_TOOL_NAMES.browser, params, signal)),
+      renderCall: makeRenderCall(PI_TOOL_NAMES.browser),
       renderResult: summaryRenderResult,
     });
 
     if (withLogin) {
       pi.registerTool({
-        name: "browser_login",
+        name: PI_TOOL_NAMES.login,
         label: "BetterWright Login",
         description: LOGIN_DESCRIPTION,
         ...DEFERRED_TOOL_METADATA,
@@ -928,19 +938,19 @@ export function createPiExtension(options: any = {}) {
             };
           });
         },
-        renderCall: makeRenderCall("browser_login"),
+        renderCall: makeRenderCall(PI_TOOL_NAMES.login),
         renderResult: summaryRenderResult,
       });
     }
 
     pi.registerTool({
-      name: "browser_evidence",
+      name: PI_TOOL_NAMES.evidence,
       label: "BetterWright Evidence Checklist",
       description: EVIDENCE_DESCRIPTION,
       ...DEFERRED_TOOL_METADATA,
       parameters: PI_EVIDENCE_PARAMETERS,
       execute: (_id, params, signal) => serializeOperation(() => executeEvidence(params, signal)),
-      renderCall: makeRenderCall("browser_evidence"),
+      renderCall: makeRenderCall(PI_TOOL_NAMES.evidence),
       renderResult: summaryRenderResult,
     });
 

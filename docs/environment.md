@@ -164,7 +164,7 @@ in [agent.md](agent.md#preset-endpoints-and-environment).
 | `BETTERWRIGHT_PI_TRACE_DIR` | unset | Write JSONL steps and copied screenshots for evaluation or audit |
 | `BETTERWRIGHT_PI_AUTO_SCREENSHOT` | on | Attach the active page after a call that produced no image |
 | `BETTERWRIGHT_PI_TIMEOUT_SECONDS` | unset | Per-snippet BetterWright timeout |
-| `BETTERWRIGHT_PI_DOWNLOAD_POLICY` | `allow` | `allow`, `ask`, or `deny`. The `browser` tool grants downloads, so only `deny` has an effect and it blocks downloads without blocking browsing |
-| `BETTERWRIGHT_PI_REQUIRE_EVIDENCE` | off | When set, browser tools refuse to run until `browser_evidence` is initialized with every atomic task requirement |
+| `BETTERWRIGHT_PI_DOWNLOAD_POLICY` | `allow` | `allow`, `ask`, or `deny`. The `betterwright_browser` tool grants downloads, so only `deny` has an effect and it blocks downloads without blocking browsing |
+| `BETTERWRIGHT_PI_REQUIRE_EVIDENCE` | off | When set, browser tools refuse to run until `betterwright_browser_evidence` is initialized with every atomic task requirement |
 
 See [SETUP.md](../SETUP.md#2--pi-coding-agent).

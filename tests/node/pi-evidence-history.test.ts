@@ -26,7 +26,7 @@ async function fixture(t, options = {}) {
     on: (name, handler) => handlers.set(name, handler),
   });
   t.after(async () => { await handlers.get("session_shutdown")(); await fs.rm(dir, { recursive: true, force: true }); });
-  const call = params => tools.get("browser_evidence").execute("evidence", params);
+  const call = params => tools.get("betterwright_browser_evidence").execute("evidence", params);
   return { dir, tools, handlers, browser, call };
 }
 
@@ -39,7 +39,7 @@ test("Pi defaults stay bounded across large evidence histories and history reads
   const sizes: number[][] = [];
   for (let index = 0; index <= 120; index += 1) {
     const initialized = await call({ operation: "initialize", name: `journey-${index}`, requirements });
-    const browsed = await tools.get("browser").execute("browse", { code: "return 42" });
+    const browsed = await tools.get("betterwright_browser").execute("browse", { code: "return 42" });
     const proven = await call({ operation: "prove", proofs: [{ id: "fixture", evidence: `${proofs[0].evidence} ${"e".repeat(2048)}` }] });
     const audited = await call({ operation: "audit" });
     const results = [initialized, browsed, proven, audited];
@@ -136,5 +136,5 @@ test("Pi history and audit remain available after the browser budget, and new pr
   assert.equal(again.details.evidenceChecklist.currentChecklist.audited, false);
   assert.equal((await call({ operation: "audit" })).details.currentChecklist.audited, true);
   assert.equal((await call({ operation: "get", name: "budget" })).details.checklist.ready, true);
-  await assert.rejects(tools.get("browser").execute("exhausted", { code: "return 42" }), /budget/);
+  await assert.rejects(tools.get("betterwright_browser").execute("exhausted", { code: "return 42" }), /budget/);
 });

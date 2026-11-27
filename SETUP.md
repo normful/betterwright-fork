@@ -161,33 +161,40 @@ Then do **§5**.
 
 BetterWright declares its native extension in the package's `pi.extensions`
 manifest and its operating guidance as the `betterwright-browser` Agent Skill in
-`pi.skills`. The extension registers `browser`, `browser_evidence`,
-`browser_visibility`, and — when the credential vault is enabled —
-`browser_login`, keeps one BetterWright session alive, and attaches screenshots
-as vision content.
+`pi.skills`. The extension registers `betterwright_browser`,
+`betterwright_browser_evidence`, `betterwright_browser_visibility`, and — when
+the credential vault is enabled — `betterwright_browser_login`, keeps one
+BetterWright session alive, and attaches screenshots as vision content.
 
 Every tool is registered with `deferred` exposure, so nothing about it rides on
 the request until the host reaches it. The guidance is a skill pi advertises by
 name and description but loads only when a task needs it, so the extension
 contributes no system prompt of its own.
 
+The names changed in this release. Pi matches `--tools` and `defaultTools`
+entries exactly and silently ignores a name it does not know, so an entry left
+over from an earlier setup (`browser`, `browser_evidence`, …) now reaches no
+BetterWright tool at all — replace it. The MCP server keeps its own unprefixed
+names (§3).
+
 Reaching the tools depends on the host. On stock settings (`read`, `bash`,
 `edit`, `write`) they are unreachable. Any one of these makes them reachable:
 
-- `--tools browser,browser_evidence` (add `browser_login` when the vault is on)
+- `--tools betterwright_browser,betterwright_browser_evidence` (add
+  `betterwright_browser_login` when the vault is on)
 - a `defaultTools` setting that names them
 - `+codemode` in `defaultTools`, whose scripts find them with `searchTools()`
 - `+tool_search` in `defaultTools`, which finds them and loads them
 
-Downloads: `browser` grants every run permission to save remote files, so files
-land in the session's artifact directory without a prompt.
+Downloads: `betterwright_browser` grants every run permission to save remote
+files, so files land in the session's artifact directory without a prompt.
 `BETTERWRIGHT_PI_DOWNLOAD_POLICY=deny` turns downloads off while browsing keeps
 working; provider and attached browsers are always treated as deny.
 
-The `browser_visibility` tool accepts `{ "mode": "visible" }`,
+The `betterwright_browser_visibility` tool accepts `{ "mode": "visible" }`,
 `{ "mode": "headless" }`, or `{ "mode": "offscreen" }`. Users can also run
-`/browser-visibility visible`, `/browser-visibility headless`, or
-`/browser-visibility offscreen` in Pi. Changing mode restarts the browser and
+`/betterwright-visibility visible`, `/betterwright-visibility headless`, or
+`/betterwright-visibility offscreen` in Pi. Changing mode restarts the browser and
 the result reports `restarted: true` and `tabsLost: true`: open tabs and
 in-memory page state are lost, while persistent cookies, storage, and logins
 remain. Selecting the current mode keeps tabs. Current evidence proofs are
@@ -197,8 +204,8 @@ browsers; remote, attached, and caller-supplied browsers remain host-controlled.
 
 ### Evidence history in 2.9.0
 
-`browser_evidence` supports `initialize`, `prove`, and `audit` for the current
-journey. A completed journey must be audited before initializing another.
+`betterwright_browser_evidence` supports `initialize`, `prove`, and `audit` for
+the current journey. A completed journey must be audited before initializing another.
 Names are unique for the extension session; omitted names are generated.
 
 Default tool responses include current requirements, exact constraints,
@@ -285,8 +292,8 @@ The extension supports these optional host environment variables:
 | `BETTERWRIGHT_PI_TRACE_DIR` | Write JSONL steps and copied screenshots for evaluation or audit. |
 | `BETTERWRIGHT_PI_AUTO_SCREENSHOT` | Attach the active page after a call that produced no image; defaults to true. |
 | `BETTERWRIGHT_PI_TIMEOUT_SECONDS` | Per-snippet BetterWright timeout. |
-| `BETTERWRIGHT_PI_DOWNLOAD_POLICY` | `allow` (default), `ask`, or `deny`. `browser` always grants downloads, so only `deny` changes behavior: it turns downloads off without blocking browsing. |
-| `BETTERWRIGHT_PI_REQUIRE_EVIDENCE` | When set, `browser` refuses to run until `browser_evidence` has been initialized with every atomic task requirement. |
+| `BETTERWRIGHT_PI_DOWNLOAD_POLICY` | `allow` (default), `ask`, or `deny`. `betterwright_browser` always grants downloads, so only `deny` changes behavior: it turns downloads off without blocking browsing. |
+| `BETTERWRIGHT_PI_REQUIRE_EVIDENCE` | When set, `betterwright_browser` refuses to run until `betterwright_browser_evidence` has been initialized with every atomic task requirement. |
 
 Pi package extensions execute with host privileges, while model-authored browser
 code still runs inside BetterWright's guarded worker. Review package source and

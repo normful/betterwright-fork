@@ -18,13 +18,23 @@ Releases before 1.1.3 predate this file; their notes live on the
 
 ### Changed
 
-- The Pi extension registers `browser`, `browser_evidence`, `browser_visibility`,
-  and `browser_login` with `deferred` exposure instead of `direct`. Their
-  always-on prose drops from 9,763 characters to 342, and a host reaches them
-  through codemode's `searchTools()`, `tool_search`, or by naming them in
+- **The Pi extension's tool names are prefixed, and the visibility command is
+  renamed.** `browser` → `betterwright_browser`, `browser_login` →
+  `betterwright_browser_login`, `browser_evidence` →
+  `betterwright_browser_evidence`, `browser_visibility` →
+  `betterwright_browser_visibility`, and `/browser-visibility` →
+  `/betterwright-visibility`. Pi matches `--tools` and `defaultTools` entries
+  exactly and silently ignores a name it does not know, so an entry left over
+  from an earlier setup (`--tools browser,browser_evidence`) now reaches no
+  BetterWright tool at all. The MCP server keeps its own unprefixed names.
+- The Pi extension registers `betterwright_browser`,
+  `betterwright_browser_evidence`, `betterwright_browser_visibility`, and
+  `betterwright_browser_login` with `deferred` exposure instead of `direct`.
+  Their always-on prose drops from 9,763 characters to 342, and a host reaches
+  them through codemode's `searchTools()`, `tool_search`, or by naming them in
   `--tools`/`defaultTools`. On stock Pi settings (`read`, `bash`, `edit`,
   `write`) they are no longer reachable at all.
-- The Pi `browser` tool saves remote files without asking:
+- The Pi `betterwright_browser` tool saves remote files without asking:
   `BETTERWRIGHT_PI_DOWNLOAD_POLICY` now defaults to `allow`, and `deny` blocks
   downloads without blocking browsing. Provider and attached browsers stay
   denied.
@@ -36,8 +46,8 @@ Releases before 1.1.3 predate this file; their notes live on the
 
 ### Removed
 
-- The Pi `browser_download` tool; the Pi `browser` tool is now the download
-  surface. The MCP server keeps its own `browser_download`.
+- The Pi `browser_download` tool; the Pi `betterwright_browser` tool is now the
+  download surface. The MCP server keeps its own `browser_download`.
 
 ### Deprecated
 

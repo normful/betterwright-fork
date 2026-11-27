@@ -22,7 +22,7 @@ class FakePi {
     this.handlers = new Map();
     this.messages = [];
     this.commands = new Map();
-    this.activeTools = ["read", "browser", "browser_evidence"];
+    this.activeTools = ["read", "betterwright_browser", "betterwright_browser_evidence"];
   }
 
   registerTool(tool) {
@@ -54,10 +54,10 @@ test("Pi visibility rejects invalid modes, identity options and changes to host-
   const browser = new FakeBrowser();
   const pi = new FakePi();
   createPiExtension({ browser })(pi);
-  const tool = pi.tools.get("browser_visibility");
+  const tool = pi.tools.get("betterwright_browser_visibility");
   assert.deepEqual(tool.parameters.properties.mode.enum, ["visible", "headless", "offscreen"]);
   assert.equal(tool.parameters.additionalProperties, false);
-  assert.ok(pi.commands.has("browser-visibility"));
+  assert.ok(pi.commands.has("betterwright-visibility"));
   await assert.rejects(tool.execute("invalid", { mode: "auto" }), /mode must be/);
   await assert.rejects(tool.execute("identity", { mode: "headless", profile: "other" }), /only mode/);
   await assert.rejects(tool.execute("host", { mode: "headless" }), /changed by its host/);
@@ -65,7 +65,7 @@ test("Pi visibility rejects invalid modes, identity options and changes to host-
   assert.equal(browser.calls.length, 0);
   const remote = new FakePi();
   createPiExtension({ browserOptions: { vault: false, provider: { cdpUrl: "ws://127.0.0.1:1" } } })(remote);
-  await assert.rejects(remote.tools.get("browser_visibility").execute("remote", { mode: "headless" }), /locally launched/);
+  await assert.rejects(remote.tools.get("betterwright_browser_visibility").execute("remote", { mode: "headless" }), /locally launched/);
   await remote.handlers.get("session_shutdown")();
 });
 
@@ -175,10 +175,10 @@ test("native Pi extension registers persistent tools and records its supplied st
     })(pi);
 
     assert.deepEqual([...pi.tools.keys()], [
-      "browser_visibility",
-      "browser",
-      "browser_login",
-      "browser_evidence",
+      "betterwright_browser_visibility",
+      "betterwright_browser",
+      "betterwright_browser_login",
+      "betterwright_browser_evidence",
     ]);
     for (const tool of pi.tools.values()) {
       assert.ok(isCallable(tool.renderCall));
@@ -191,18 +191,18 @@ test("native Pi extension registers persistent tools and records its supplied st
       assert.equal(tool.promptSnippet, undefined);
       assert.equal(tool.promptGuidelines, undefined);
     }
-    assert.match(pi.tools.get("browser").description, /betterwright-browser skill/);
-    assert.deepEqual(pi.tools.get("browser").annotations, { openWorldHint: true });
-    assert.deepEqual(pi.tools.get("browser_login").annotations, {
+    assert.match(pi.tools.get("betterwright_browser").description, /betterwright-browser skill/);
+    assert.deepEqual(pi.tools.get("betterwright_browser").annotations, { openWorldHint: true });
+    assert.deepEqual(pi.tools.get("betterwright_browser_login").annotations, {
       openWorldHint: true,
       destructiveHint: true,
     });
     // Changing visibility restarts the browser, so it must not claim to be read-only.
-    assert.deepEqual(pi.tools.get("browser_visibility").annotations, { destructiveHint: true });
-    assert.equal(pi.tools.get("browser_evidence").annotations, undefined);
+    assert.deepEqual(pi.tools.get("betterwright_browser_visibility").annotations, { destructiveHint: true });
+    assert.equal(pi.tools.get("betterwright_browser_evidence").annotations, undefined);
     assert.ok(pi.handlers.has("session_shutdown"));
 
-    const result = await pi.tools.get("browser").execute(
+    const result = await pi.tools.get("betterwright_browser").execute(
       "call-1",
       { code: "return 42", note: "Checking the result" },
       new AbortController().signal,
@@ -228,7 +228,7 @@ test("native Pi extension registers persistent tools and records its supplied st
       rows.map((row) => [row.step_num, row.action, row.url, row.ok]),
       [
         [0, "navigate", "https://example.com/start", true],
-        [1, "browser", "https://example.com/result", true],
+        [1, "betterwright_browser", "https://example.com/result", true],
       ],
     );
     for (const row of rows) assert.equal((await fs.stat(row.screenshot)).isFile(), true);
@@ -276,10 +276,10 @@ test("native Pi extension grounds required checklist items in proof frames", asy
       traceDir: path.join(dir, "trace"),
     })(pi);
     await assert.rejects(
-      pi.tools.get("browser").execute("call-1", { code: "return 1" }),
-      /Initialize browser_evidence/,
+      pi.tools.get("betterwright_browser").execute("call-1", { code: "return 1" }),
+      /Initialize betterwright_browser_evidence/,
     );
-    const initialized = await pi.tools.get("browser_evidence").execute("call-2", {
+    const initialized = await pi.tools.get("betterwright_browser_evidence").execute("call-2", {
       operation: "initialize",
       requirements: [
         { id: "filter", description: "Apply the exact requested filter" },
@@ -289,11 +289,11 @@ test("native Pi extension grounds required checklist items in proof frames", asy
     assert.match(initialized.content[0].text, /"pending": \[/);
 
     const browsed = await pi.tools
-      .get("browser")
+      .get("betterwright_browser")
       .execute("call-3", { code: "return 1", note: "Applying the filter" });
     assert.deepEqual(browsed.details.evidenceChecklist.pending, ["filter", "result"]);
 
-    const proved = await pi.tools.get("browser_evidence").execute("call-4", {
+    const proved = await pi.tools.get("betterwright_browser_evidence").execute("call-4", {
       operation: "prove",
       proofs: [
         { id: "filter", evidence: "The exact filter chip is visible" },
@@ -303,7 +303,7 @@ test("native Pi extension grounds required checklist items in proof frames", asy
     assert.equal(proved.details.evidenceChecklist.ready, true);
     assert.match(proved.content[0].text, /"status":"proven"/);
 
-    const audited = await pi.tools.get("browser_evidence").execute("call-5", {
+    const audited = await pi.tools.get("betterwright_browser_evidence").execute("call-5", {
       operation: "audit",
     });
     assert.equal(audited.details.ready, true);
@@ -313,7 +313,7 @@ test("native Pi extension grounds required checklist items in proof frames", asy
       .trim()
       .split("\n")
       .map((line) => JSON.parse(line));
-    assert.equal(rows.at(-1).action, "browser_evidence");
+    assert.equal(rows.at(-1).action, "betterwright_browser_evidence");
     await pi.handlers.get("session_shutdown")();
     assert.match(rows.at(-1).response, /^PROOF filter:/);
   } finally {
@@ -333,7 +333,7 @@ test("native Pi extension retains sequential named evidence checklists", async (
   });
   const pi = new FakePi();
   createPiExtension({ browser, requireEvidence: true, autoScreenshot: false })(pi);
-  const evidence = pi.tools.get("browser_evidence");
+  const evidence = pi.tools.get("betterwright_browser_evidence");
   t.after(async () => { await pi.handlers.get("session_shutdown")(); await fs.rm(dir, { recursive: true, force: true }); });
 
   const first = await evidence.execute("call-1", {
@@ -397,7 +397,7 @@ test("native Pi extension rejects replacing incomplete or unaudited checklists",
   const browser = new FakeBrowser({ screenshot });
   const pi = new FakePi();
   createPiExtension({ browser, requireEvidence: true, autoScreenshot: false })(pi);
-  const evidence = pi.tools.get("browser_evidence");
+  const evidence = pi.tools.get("betterwright_browser_evidence");
   t.after(async () => { await pi.handlers.get("session_shutdown")(); await fs.rm(dir, { recursive: true, force: true }); });
   const requirements = [{ id: "result", description: "Show the requested result" }];
 
@@ -433,7 +433,7 @@ test("native Pi extension rejects contradictory proof and continues pending work
   const browser = new FakeBrowser();
   const pi = new FakePi();
   createPiExtension({ browser, requireEvidence: true, autoScreenshot: false })(pi);
-  const evidence = pi.tools.get("browser_evidence");
+  const evidence = pi.tools.get("betterwright_browser_evidence");
   await evidence.execute("call-1", {
     operation: "initialize",
     requirements: [
@@ -481,12 +481,12 @@ test("native Pi extension enforces its browser step budget", async () => {
   const pi = new FakePi();
   try {
     createPiExtension({ browser, maxSteps: 1 })(pi);
-    const tool = pi.tools.get("browser");
+    const tool = pi.tools.get("betterwright_browser");
     const first = await tool.execute("call-1", { code: "return 1" });
     assert.equal(first.details.budgetExhausted, true);
     // Nothing was declared, so there is nothing to withdraw; the budget error
     // is the whole gate.
-    assert.deepEqual(pi.activeTools, ["read", "browser", "browser_evidence"]);
+    assert.deepEqual(pi.activeTools, ["read", "betterwright_browser", "betterwright_browser_evidence"]);
     await assert.rejects(
       tool.execute("call-2", { code: "return 2" }),
       /step budget \(1\) is exhausted/,
@@ -501,7 +501,7 @@ test("native Pi extension exposes trusted credential fill", async () => {
   const browser = new FakeBrowser({});
   const pi = new FakePi();
   createPiExtension({ browser })(pi);
-  const tool = pi.tools.get("browser_login");
+  const tool = pi.tools.get("betterwright_browser_login");
   assert.ok(tool, "browser_login should be registered");
 
   const result = await tool.execute(
@@ -561,12 +561,12 @@ test("native Pi extension omits browser_login when the vault is disabled", () =>
   const browser = new FakeBrowser({ vault: null });
   const suppliedBrowserPi = new FakePi();
   createPiExtension({ browser: browser })(suppliedBrowserPi);
-  assert.equal(suppliedBrowserPi.tools.has("browser_login"), false);
+  assert.equal(suppliedBrowserPi.tools.has("betterwright_browser_login"), false);
   assert.equal(browser.fills.length, 0);
 
   const browserOptionsPi = new FakePi();
   createPiExtension({ browserOptions: { vault: false } })(browserOptionsPi);
-  assert.equal(browserOptionsPi.tools.has("browser_login"), false);
+  assert.equal(browserOptionsPi.tools.has("betterwright_browser_login"), false);
 });
 
 test("native Pi extension grants every browser run permission to save files", async () => {
@@ -574,7 +574,7 @@ test("native Pi extension grants every browser run permission to save files", as
   const pi = new FakePi();
   createPiExtension({ browser, autoScreenshot: false })(pi);
 
-  const result = await pi.tools.get("browser").execute("call-1", {
+  const result = await pi.tools.get("betterwright_browser").execute("call-1", {
     code: "return 1",
     note: "Saving the report",
   });
@@ -588,7 +588,7 @@ test("native Pi extension still browses without the grant under a deny policy", 
   const pi = new FakePi();
   createPiExtension({ browser, autoScreenshot: false })(pi);
 
-  const result = await pi.tools.get("browser").execute("call-1", { code: "return 1" });
+  const result = await pi.tools.get("betterwright_browser").execute("call-1", { code: "return 1" });
 
   assert.equal(result.details.ok, true);
   // The worker rejects a granted run outright under deny, so browsing has to
@@ -616,7 +616,7 @@ test("native Pi extension reports invalid configuration and recovers from start 
       startUrl: "https://example.com",
       traceDir,
     })(pi);
-    const result = await pi.tools.get("browser").execute("call-1", {
+    const result = await pi.tools.get("betterwright_browser").execute("call-1", {
       code: "return 1",
     });
     assert.equal(result.details.ok, true);

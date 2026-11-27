@@ -1,19 +1,11 @@
 # Pi extension: prefix the registered tool names with `betterwright_`
 
-Status: planned, not implemented. New scope opened 2026-11-27, immediately after
-the guidance-skill migration landed on `feat/pi-guidance-skill` (`1084995`).
-Nothing in this plan changes behaviour other than the names the model and the
-operator type. Three open questions were put to Norman on 2026-11-27 and
-answered: Pi only (MCP names unchanged), docs-only migration aid, and the
-`/browser-visibility` command **is** renamed to `/betterwright-visibility`. A
-second review round on 2026-11-27 settled four more: the name table stays
-module-private, the work stacks on `feat/pi-guidance-skill`, the benchmark
-harness is left untouched (accepted breakage, below), and a live Pi session is a
-required gate.
-
-Implementation branch: stack on `feat/pi-guidance-skill` (unpushed, `9ca5c8e`).
-One release carries both breaking changes — this rename and the Pi
-`browser_download` removal already in `CHANGELOG.md` **Unreleased**.
+Status: implemented on `feat/pi-guidance-skill` on 2026-11-27, unpushed. Plan
+opened then, reviewed twice with Norman, implemented in one commit. Nothing here
+changes behaviour other than the names the model and the operator type: the four
+Pi tools are `betterwright_browser`, `betterwright_browser_login`,
+`betterwright_browser_evidence`, `betterwright_browser_visibility`, and the
+command is `/betterwright-visibility`.
 
 ## Problem
 
@@ -288,3 +280,57 @@ Asked and answered by Norman; these are settled, not defaults.
    code.
 2. **Does the SDK harness (`src/agent.ts`) also need prefixed names for
    consistency?** Default: no; its names never leave the process.
+
+## Implementation record (2026-11-27)
+
+One commit on `feat/pi-guidance-skill`, stacked on the guidance-skill work as
+decided.
+
+- **Changed:** `src/pi-extension.ts` (private `PI_TOOL_NAMES` at `:112`-`:120`,
+  seven message/call sites in the evidence and visibility paths, four
+  registrations, four render labels, the command name), `types/pi-extension.d.ts`
+  doc comments, `tests/node/pi-extension.test.ts` (36 references),
+  `tests/node/pi-evidence-history.test.ts`, `tests/node/browser.test.ts` (13 Pi
+  harness references; the MCP cases keep their names), `research/pi-evidence-history-probe.ts`,
+  `pi-skills/betterwright-browser/SKILL.md` (frontmatter description 502 → 554
+  chars) and `references/evidence.md`, `SETUP.md` §2 (tool list, `--tools`
+  example, downloads, visibility, evidence history, env table, plus a migration
+  paragraph), `docs/environment.md`, `CHANGELOG.md` Unreleased.
+- **Not changed:** `benchmarks/online-mind2web/**`, per decision — still names
+  the three dead tools. MCP and `src/agent.ts` names, `BETTERWRIGHT_PI_*` env
+  vars, `DEFERRED_TOOL_METADATA.namespace`.
+
+### Gates
+
+All green under the pinned Bun 1.4.0 (`/tmp/bun140/bun-linux-x64/bun`):
+`build`, `lint` (exit 0, pre-existing warnings only), `typecheck`, `test:types`,
+`test:unit` (1340 → 1341 pass, 24 skip, 0 fail), `check:build`.
+
+One failure was real and worth recording: the first `test:unit` run failed with
+`[1, "browser", ...]` in the trace assertion. The cause was a literal the plan's
+own work item missed — `executeBrowser("browser", params, signal)` at the
+`browser` registration (`src/pi-extension.ts:904`), which wrote the old name into
+the trace `action` field. Fixed by using `PI_TOOL_NAMES.browser`.
+
+### Live Pi session (the gate static checks cannot replace)
+
+Driven headless in RPC mode with a throwaway probe extension that records
+`pi.getActiveTools()` and `ctx.getSystemPrompt()` at `session_start`, so no model
+call and no browser launch:
+
+| Run | Result |
+|---|---|
+| `--tools betterwright_browser,betterwright_browser_evidence` + the extension | `activeTools` = `["betterwright_browser", "betterwright_browser_evidence"]` |
+| `--tools browser` + the extension | `activeTools` = `[]` — the silent-miss edge, observed |
+| `--skill ./pi-skills/betterwright-browser --tools read,betterwright_browser,…` | the skill is listed with the four new names in its description |
+
+Two pi behaviours learned while doing this, both relevant to anyone repeating
+the check:
+
+- A declared tool with no `promptSnippet` does not appear in the system prompt's
+  tool section at all, so the system prompt is not a way to observe a deferred
+  tool's declaration — `pi.getActiveTools()` is.
+- pi lists skills only when a file-reading tool is declared
+  (`dist/core/system-prompt.js:102`-`:106`). A run with `--no-builtin-tools` —
+  which the benchmark harness passes — advertises no skill even with
+  `--skill`.

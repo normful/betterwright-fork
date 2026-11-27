@@ -4530,13 +4530,13 @@ test("Pi visibility initializes headless and preserves tabs when the mode stays 
     on: (event, handler) => handlers.set(event, handler),
   });
   try {
-    const initialized = await tools.get("browser_visibility").execute("init", { mode: "headless" });
+    const initialized = await tools.get("betterwright_browser_visibility").execute("init", { mode: "headless" });
     assert.equal(initialized.details.ok, true, initialized.details.error);
     assert.equal(initialized.details.restarted, false);
-    await tools.get("browser").execute("page", { code: "await page.setContent('<h1>retained</h1>')" });
-    const same = await tools.get("browser_visibility").execute("same", { mode: "headless" });
+    await tools.get("betterwright_browser").execute("page", { code: "await page.setContent('<h1>retained</h1>')" });
+    const same = await tools.get("betterwright_browser_visibility").execute("same", { mode: "headless" });
     assert.equal(same.details.restarted, false);
-    const read = await tools.get("browser").execute("read", { code: "return page.locator('h1').innerText()" });
+    const read = await tools.get("betterwright_browser").execute("read", { code: "return page.locator('h1').innerText()" });
     assert.equal(JSON.parse(read.content[0].text).result, "retained");
   } finally {
     await handlers.get("session_shutdown")();
@@ -4560,22 +4560,22 @@ test("Pi visibility restarts across all display modes while retaining the config
     on: (event, handler) => handlers.set(event, handler),
   });
   try {
-    await tools.get("browser_visibility").execute("init", { mode: "offscreen" });
-    const saved = await tools.get("browser").execute("login", { code:
+    await tools.get("betterwright_browser_visibility").execute("init", { mode: "offscreen" });
+    const saved = await tools.get("betterwright_browser").execute("login", { code:
       `await page.goto(${JSON.stringify(server.origin)});
        await page.evaluate(() => { document.cookie = 'synthetic_login=retained; max-age=3600; path=/'; localStorage.setItem('fixture', 'retained'); });
        await openPage(); return pages.length;` });
     assert.equal(JSON.parse(saved.content[0].text).ok, true);
-    const evidence = params => tools.get("browser_evidence").execute("evidence", params);
+    const evidence = params => tools.get("betterwright_browser_evidence").execute("evidence", params);
     await evidence({ operation: "initialize", name: "before-restart", requirements: [{ id: "fixture", description: "Show local fixture" }] });
-    await tools.get("browser").execute("proof-fixture", { code: "await page.setContent('<h1>local fixture</h1>'); return page.title()" });
+    await tools.get("betterwright_browser").execute("proof-fixture", { code: "await page.setContent('<h1>local fixture</h1>'); return page.title()" });
     assert.equal((await evidence({ operation: "prove", proofs: [{ id: "fixture", evidence: "The frame shows local fixture" }] })).details.ok, true);
     await evidence({ operation: "audit" });
     await evidence({ operation: "initialize", name: "current", requirements: [{ id: "fixture", description: "Show local fixture" }] });
     assert.equal((await evidence({ operation: "prove", proofs: [{ id: "fixture", evidence: "The frame shows local fixture" }] })).details.ok, true);
     await evidence({ operation: "audit" });
     for (const mode of ["headless", "visible", "offscreen"]) {
-      const changed = await tools.get("browser_visibility").execute("mode", { mode });
+      const changed = await tools.get("betterwright_browser_visibility").execute("mode", { mode });
       assert.equal(changed.details.ok, true, changed.details.error);
       assert.equal(changed.details.restarted, true);
       assert.equal(changed.details.tabsLost, true);
@@ -4584,7 +4584,7 @@ test("Pi visibility restarts across all display modes while retaining the config
       assert.deepEqual(currentEvidence.details.checklist.pending, ["fixture"]);
       assert.deepEqual(currentEvidence.details.checklist.requirements[0].proofArtifacts, []);
       assert.equal((await evidence({ operation: "get", name: "before-restart" })).details.checklist.requirements[0].proofArtifacts[0].available, true);
-      const checked = await tools.get("browser").execute("check", { code:
+      const checked = await tools.get("betterwright_browser").execute("check", { code:
         `const count = pages.length; await page.goto(${JSON.stringify(server.origin)});
          return { count, cookie: await page.evaluate(() => document.cookie), storage: await page.evaluate(() => localStorage.getItem('fixture')) };` });
       const result = JSON.parse(checked.content[0].text);
@@ -5625,12 +5625,12 @@ test("Pi evidence retains proof images through real worker quota eviction and re
     registerTool: tool => tools.set(tool.name, tool),
     on: (event, handler) => handlers.set(event, handler),
   });
-  const evidence = params => tools.get("browser_evidence").execute("evidence", params);
+  const evidence = params => tools.get("betterwright_browser_evidence").execute("evidence", params);
   const requirements = [{ id: "fixture", description: "Show Evidence fixture and Visible marker ALPHA" }];
   let retained: string | undefined;
   try {
     await evidence({ operation: "initialize", name: "first", requirements });
-    const browsed = await tools.get("browser").execute("fixture", { code: "await page.setContent('<h1>Evidence fixture</h1><p>Visible marker ALPHA</p>'); return await page.locator('body').innerText()" });
+    const browsed = await tools.get("betterwright_browser").execute("fixture", { code: "await page.setContent('<h1>Evidence fixture</h1><p>Visible marker ALPHA</p>'); return await page.locator('body').innerText()" });
     assert.equal(browsed.details.ok, true, browsed.details.error);
     const proof = await evidence({ operation: "prove", proofs: [{ id: "fixture", evidence: "The frame shows Evidence fixture and Visible marker ALPHA" }] });
     assert.equal(proof.details.ok, true, proof.details.error);
@@ -5642,7 +5642,7 @@ test("Pi evidence retains proof images through real worker quota eviction and re
     await evidence({ operation: "initialize", name: "second", requirements });
     // Repeated real screenshots force eviction without any network download.
     for (let index = 0; index < 12 && fs.existsSync(artifact.originalPath); index += 1) {
-      const evicted = await tools.get("browser").execute("evict", { code: "return screenshot({ kind: 'debug', name: 'quota' })" });
+      const evicted = await tools.get("betterwright_browser").execute("evict", { code: "return screenshot({ kind: 'debug', name: 'quota' })" });
       assert.equal(evicted.details.ok, true, evicted.details.error);
     }
     assert.equal(fs.existsSync(artifact.originalPath), false);

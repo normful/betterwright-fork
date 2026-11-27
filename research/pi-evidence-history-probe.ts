@@ -17,7 +17,7 @@ createPiExtension({
   on: (name, handler) => handlers.set(name, handler),
 });
 
-const evidence = params => tools.get("browser_evidence").execute("evidence", params);
+const evidence = params => tools.get("betterwright_browser_evidence").execute("evidence", params);
 function textBytes(result) {
   return Buffer.byteLength(result.content.filter(block => block.type === "text").map(block => block.text).join("\n"));
 }
@@ -28,7 +28,7 @@ try {
       operation: "initialize", name: `repro-0${archived + 1}`,
       requirements: [{ id: "fixture", description: "The local fixture shows Evidence fixture and Visible marker ALPHA." }],
     });
-    const browsed = await tools.get("browser").execute("fixture", { code:
+    const browsed = await tools.get("betterwright_browser").execute("fixture", { code:
       `await page.setContent('<body style="background:white;color:black;font:24px sans-serif;padding:40px"><h1>Evidence fixture</h1><p>Visible marker ALPHA</p></body>');
        return await page.locator('body').innerText();` });
     const proven = await evidence({ operation: "prove",

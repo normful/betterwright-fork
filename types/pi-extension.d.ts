@@ -40,8 +40,8 @@ export interface PiExtensionOptions {
    */
   maxSteps?: number;
   /**
-   * Require `browser_evidence` to be initialized with every atomic task
-   * requirement before `browser` will run
+   * Require `betterwright_browser_evidence` to be initialized with every
+   * atomic task requirement before `betterwright_browser` will run
    * (`BETTERWRIGHT_PI_REQUIRE_EVIDENCE`).
    */
   requireEvidence?: boolean;
@@ -162,7 +162,7 @@ export interface PiEvidenceRequirement {
   proofArtifacts: PiEvidenceArtifact[];
 }
 
-/** Full current or archived journey returned by browser_evidence get. */
+/** Full current or archived journey returned by betterwright_browser_evidence get. */
 export interface PiEvidenceChecklist {
   name: string | null;
   audited: boolean;
@@ -182,9 +182,10 @@ export const PI_EVIDENCE_PARAMETERS: Readonly<object>;
 export const PI_VISIBILITY_PARAMETERS: Readonly<object>;
 
 /**
- * Build the extension `pi install npm:betterwright` loads: registers `browser`,
- * `browser_evidence`, `browser_visibility`, and `browser_login` (the last only
- * when the vault is enabled) with `deferred` exposure, so no description or
+ * Build the extension `pi install npm:betterwright` loads: registers
+ * `betterwright_browser`, `betterwright_browser_evidence`,
+ * `betterwright_browser_visibility`, and `betterwright_browser_login` (the last
+ * only when the vault is enabled) with `deferred` exposure, so no description or
  * guidance reaches the request until a host reaches them. The operating
  * guidance ships as the `betterwright-browser` Pi skill in `pi-skills/`; the
  * extension injects no system prompt of its own. See SETUP.md §2.
