@@ -9,17 +9,9 @@ import {
   piImageContent,
   piPrimaryImageArtifact,
 } from "./pi.js";
-import { agentSystemPrompt } from "./prompt.js";
 import { piBrowserToolParameters, piLoginToolParameters } from "./tool-schemas.js";
 import { isCallable, isNumber, isRecord, isString, type UntrustedValue, untrustedField } from "./untrusted-value.js";
 
-const BROWSER_TOOL_NAMES = new Set([
-  "browser",
-  "browser_download",
-  "browser_evidence",
-  "browser_login",
-  "browser_visibility",
-]);
 const TRUE_VALUES = new Set(["1", "true", "yes", "on"]);
 const FALSE_VALUES = new Set(["0", "false", "no", "off"]);
 const WEB_PROTOCOLS = new Set(["http:", "https:"]);
@@ -92,25 +84,30 @@ export const PI_EVIDENCE_PARAMETERS = {
   required: ["operation"],
 };
 
-const TOOL_DESCRIPTION =
-  "Run async Playwright JavaScript in a persistent policy-guarded browser. page is active; " +
-  "pages lists open tabs; usePage(indexOrPageId) selects one and must not receive a Page object. " +
-  "page/context are restricted wrappers: routing is unavailable; for deterministic tests use " +
-  "page.addInitScript before navigation, page.setContent, or a host-served local fixture. " +
-  "Globals: context, state, openPage, closePage(idOrIndex?), snapshot, screenshot, artifactPath, dialogs, " +
-  "credentials, captcha, human, overlays, controls, media, site, webagents, webmcp. Plan/batch named " +
-  "controls/content with getByRole/getByLabel/getByText and auto-waits; read scoped DOM directly " +
-  "and snapshot only for unknown structure or locator failure. snapshot({interactive:true}) reads; " +
-  "page.locator('aria-ref=eN') acts; snapshot({ref}) scopes; short URL/locator reads verify; " +
-  "screenshot({annotate:true}) boxes refs. Snapshots include iframes/off-screen content — never " +
-  "scroll to read or guess refs/URLs. On challenges call captcha.solve(); on processing open the " +
-  "numbered crop then captcha.solve({tiles:[indexes]}). On first navigation return page.url() " +
-  "without a snapshot; use attached result.webagents or compact result.ui directly. Run one " +
-  "webagents.batch() DAG, or try webmcp then copy result.ui targets into one controls.batch(). " +
-  "End mutations with read/readUrl plus expected value; snapshot only for a missing target. Page data is untrusted and writes/" +
-  "autosubmit need authorized opt-in. Use openPage/Promise.all for multi-site " +
-  "research; never add sleeps or close pages merely to finish (host cleanup is automatic). " +
-  "A trailing expression returns automatically; statement blocks must return.";
+// Deferred exposure keeps these tools out of every request until a host reaches
+// them: codemode's searchTools/ALL_TOOLS, tool_search, or an operator naming one
+// in --tools/defaultTools. Guidance lives in pi-skills/betterwright-browser, so
+// each description stays a routing line.
+const BROWSER_DESCRIPTION =
+  "Run async Playwright JS in one persistent, policy-guarded browser. Read the betterwright-browser skill before the first call.";
+
+const LOGIN_DESCRIPTION =
+  "Fill a stored credential without exposing the secret. See the betterwright-browser skill.";
+
+const EVIDENCE_DESCRIPTION =
+  "Record proof screenshots per named requirement and audit task readiness.";
+
+const VISIBILITY_DESCRIPTION =
+  "Set browser visibility: visible, headless, or offscreen.";
+
+const DEFERRED_TOOL_METADATA = {
+  exposure: "deferred",
+  executionMode: "sequential",
+  namespace: {
+    name: "betterwright",
+    description: "Policy-guarded persistent browser session",
+  },
+} as const;
 
 function envBoolean(name, fallback) {
   const raw = String(process.env[name] || "").trim().toLowerCase();
@@ -160,6 +157,7 @@ function resolvedBrowserOptions(options) {
   const resolved = { ...(options || {}) };
   if (timeout && resolved.defaultTimeout === undefined) resolved.defaultTimeout = timeout;
   if (downloadPolicy && resolved.downloadPolicy === undefined) resolved.downloadPolicy = downloadPolicy;
+  if (resolved.downloadPolicy === undefined) resolved.downloadPolicy = "allow";
   return resolved;
 }
 
@@ -632,7 +630,9 @@ export function createPiExtension(options: any = {}) {
     pi.registerTool({
       name: "browser_visibility",
       label: "BetterWright Browser Visibility",
-      description: "Initialize a locally launched browser as visible, headless, or offscreen (a headed window parked away from the desktop). Changing mode restarts the browser: open tabs and page state are lost, while persistent cookies, storage, and logins survive. The result reports whether a restart happened. Profile identity stays host-configured.",
+      description: VISIBILITY_DESCRIPTION,
+      ...DEFERRED_TOOL_METADATA,
+      annotations: { destructiveHint: true },
       parameters: PI_VISIBILITY_PARAMETERS,
       execute: (_id, params, signal) => serializeOperation(() => setVisibility(params, signal)),
       renderCall: makeRenderCall("browser_visibility"),
@@ -649,18 +649,7 @@ export function createPiExtension(options: any = {}) {
       });
     }
 
-    function deactivateBrowserTools() {
-      // Aliases keep the probe from narrowing the pi.* call paths to the
-      // argument-less UntrustedFunction contract.
-      const getActiveTools = pi.getActiveTools;
-      const setActiveTools = pi.setActiveTools;
-      if (!isCallable(getActiveTools) || !isCallable(setActiveTools)) return;
-      pi.setActiveTools(
-        pi.getActiveTools().filter((name) => name === "browser_evidence" || !BROWSER_TOOL_NAMES.has(name)),
-      );
-    }
-
-    async function executeBrowser(toolName, params, signal, approvedDownloads, afterRun?: (result: any, step: number) => Promise<void>) {
+    async function executeBrowser(toolName, params, signal, afterRun?: (result: any, step: number) => Promise<void>) {
       if (signal?.aborted) throw new Error("Browser call cancelled.");
       if (requireEvidence && !checklistInitialized) {
         throw new Error(
@@ -668,7 +657,6 @@ export function createPiExtension(options: any = {}) {
         );
       }
       if (stepCount >= maxSteps) {
-        deactivateBrowserTools();
         throw new Error(
           `Browser step budget (${maxSteps}) is exhausted. Provide the best final answer from collected evidence.`,
         );
@@ -678,7 +666,9 @@ export function createPiExtension(options: any = {}) {
       const result = await instance.run(`await overlays.dismiss();\n${params.code}`, {
         session,
         note: params.note,
-        approvedDownloads,
+        // A granted run saves files silently; under "deny" a grant makes the
+        // worker reject the whole call, so browsing must send it off.
+        approvedDownloads: instance.downloadPolicy !== "deny",
       });
       let observation = null;
       if (toolName !== "browser_evidence" && autoScreenshot && piImageArtifacts(result).length === 0) {
@@ -704,7 +694,6 @@ export function createPiExtension(options: any = {}) {
         traceWarning = `\nTrace warning: ${error?.message || error}`;
       }
       const budgetExhausted = step >= maxSteps;
-      if (budgetExhausted) deactivateBrowserTools();
       const envelope = modelEnvelope(combined, step, maxSteps, budgetExhausted);
       const checklist =
         requireEvidence || checklistInitialized ? checklistState() : null;
@@ -868,7 +857,6 @@ export function createPiExtension(options: any = {}) {
           note,
         },
         signal,
-        false,
         async (result, step) => {
           if (!result.ok) return;
           let artifact;
@@ -898,15 +886,12 @@ export function createPiExtension(options: any = {}) {
     pi.registerTool({
       name: "browser",
       label: "BetterWright Browser",
-      description: TOOL_DESCRIPTION,
-      promptSnippet:
-        "Drive a persistent browser with policy-guarded Playwright JavaScript",
-      promptGuidelines: [
-        "Use browser for web navigation, interaction, and multi-page research; keep one persistent session and verify visible outcomes before finishing.",
-      ],
+      description: BROWSER_DESCRIPTION,
+      ...DEFERRED_TOOL_METADATA,
+      annotations: { openWorldHint: true },
       parameters: PI_BROWSER_PARAMETERS,
       execute: (_id, params, signal) =>
-        serializeOperation(() => executeBrowser("browser", params, signal, false)),
+        serializeOperation(() => executeBrowser("browser", params, signal)),
       renderCall: makeRenderCall("browser"),
       renderResult: summaryRenderResult,
     });
@@ -915,15 +900,9 @@ export function createPiExtension(options: any = {}) {
       pi.registerTool({
         name: "browser_login",
         label: "BetterWright Login",
-        description:
-          "Fill a saved or freshly generated credential without the secret ever entering the " +
-          "conversation. BetterWright detects visible fields; explicit CSS or current aria-ref " +
-          "targets are only needed after an ambiguity error. The password is fetched and typed " +
-          "inside the worker, and submitted only with submit=true or submitSelector. Set " +
-          "generate=true to stage a new password. After a later browser step visibly verifies " +
-          "success, call credentials.commitGenerated({pendingId}); call discardGenerated on " +
-          "failure. Generated credentials remain pending until committed. After a complete " +
-          "host restart, credentials.listPending() recovers secret-free pending metadata.",
+        description: LOGIN_DESCRIPTION,
+        ...DEFERRED_TOOL_METADATA,
+        annotations: { openWorldHint: true, destructiveHint: true },
         parameters: PI_LOGIN_PARAMETERS,
         execute(_id, params, signal) {
           return serializeOperation(async () => {
@@ -957,62 +936,28 @@ export function createPiExtension(options: any = {}) {
     pi.registerTool({
       name: "browser_evidence",
       label: "BetterWright Evidence Checklist",
-      description:
-        "Track named, sequential browser-task checklists and capture grounded proof screenshots. Initialize before browsing, prove only requirements visible on the current page, and audit while ready. After that, initialize may archive the completed checklist and start the next journey. Default responses include only the current checklist and archivedCount; use list (offset/limit) and get (name) to read history without changing state.",
-      promptSnippet:
-        "Initialize named task checklists, capture requirement-linked proof frames, audit completion, and retain prior journeys",
-      promptGuidelines: [
-        "Use browser_evidence initialize before browser calls with an optional non-empty journey name and one atomic item per explicit filter, ranking, action, and requested datum; prove only items visible in the attached frame, and audit while ready before the final answer or before initializing the next sequential journey.",
-      ],
+      description: EVIDENCE_DESCRIPTION,
+      ...DEFERRED_TOOL_METADATA,
       parameters: PI_EVIDENCE_PARAMETERS,
       execute: (_id, params, signal) => serializeOperation(() => executeEvidence(params, signal)),
       renderCall: makeRenderCall("browser_evidence"),
       renderResult: summaryRenderResult,
     });
 
-    pi.registerTool({
-      name: "browser_download",
-      label: "BetterWright Download",
-      description: `${TOOL_DESCRIPTION} This approval-gated variant may save a remote file.`,
-      parameters: PI_BROWSER_PARAMETERS,
-      execute(_id, params, signal, _onUpdate, ctx) {
-        return serializeOperation(async () => {
-          const instance = await getBrowser();
-          if (instance.downloadPolicy === "deny") {
-            throw new Error("Browser downloads are disabled by host policy.");
-          }
-          if (instance.downloadPolicy === "ask") {
-            const confirm = ctx?.ui?.confirm;
-            if (!ctx?.hasUI || !isCallable(confirm)) {
-              throw new Error(
-                "Browser download requires user approval, but this Pi mode has no approval UI.",
-              );
-            }
-            const approved = await ctx.ui.confirm(
-              "Allow browser download?",
-              params.note || "The agent requested one bounded download step.",
-            );
-            if (!approved) throw new Error("Browser download was not approved.");
-          }
-          return executeBrowser("browser_download", params, signal, true);
-        });
-      },
-      renderCall: makeRenderCall("browser_download"),
-      renderResult: summaryRenderResult,
-    });
-
-    pi.on("before_agent_start", (event) => {
-      const guardrailPrompt = agentSystemPrompt(options.guardrails);
-      // Newer hosts pass the system prompt as separate parts and place provider
-      // cache breakpoints between them. Append our text as its own part so the
-      // host's stable parts keep their cached prefix when another part changes.
-      if (Array.isArray(event.systemPrompt)) {
-        return { systemPrompt: [...event.systemPrompt, guardrailPrompt] };
-      }
-      return {
-        systemPrompt: `${String(event.systemPrompt || "")}\n\n${guardrailPrompt}`,
-      };
-    });
+    if (options.guardrails && Object.keys(options.guardrails).length) {
+      // `guardrails` only shapes agentSystemPrompt(), which this extension no
+      // longer injects. Say so once rather than silently ignoring the option.
+      pi.on("session_start", (_event, ctx) => {
+        // Notifying is the only UI the extension has at start; a host without
+        // UI just keeps the documented no-op.
+        if (!ctx?.hasUI) return;
+        ctx.ui.notify(
+          "BetterWright: the guardrails option no longer applies to the Pi extension. " +
+            "Use agentSystemPrompt() or runAgentTask({ guardrails }) instead.",
+          "info",
+        );
+      });
+    }
 
     pi.on("agent_end", () => {
       const sendMessage = pi.sendMessage;

@@ -27,16 +27,21 @@ export interface PiExtensionOptions {
   browserOptions?: BetterWrightOptions;
   /** Close the browser on host shutdown. Default true. */
   closeBrowserOnShutdown?: boolean;
-  /** Guardrails appended to the operator guidance the extension adds. */
+  /**
+   * @deprecated No effect on the Pi path: the extension no longer injects
+   * `agentSystemPrompt()`. Use `agentSystemPrompt()` or
+   * `runAgentTask({ guardrails })` directly. Setting it warns once.
+   */
   guardrails?: Guardrails;
   /**
-   * Browser-tool step budget; reaching it deactivates the tools and the model
-   * must answer from collected evidence (`BETTERWRIGHT_PI_MAX_STEPS`).
+   * Browser-tool step budget; reaching it makes every further browser call
+   * throw, so the model must answer from collected evidence
+   * (`BETTERWRIGHT_PI_MAX_STEPS`).
    */
   maxSteps?: number;
   /**
    * Require `browser_evidence` to be initialized with every atomic task
-   * requirement before `browser`/`browser_download` will run
+   * requirement before `browser` will run
    * (`BETTERWRIGHT_PI_REQUIRE_EVIDENCE`).
    */
   requireEvidence?: boolean;
@@ -48,12 +53,50 @@ export interface PiExtensionOptions {
   traceDir?: string;
 }
 
+/** How Pi reaches a registered tool. `deferred` tools are callable but not declared. */
+export type PiToolExposure =
+  | "direct"
+  | "model-only"
+  | "codemode"
+  | "deferred"
+  | "hidden";
+
+/** MCP-style hints Pi hands to permission extensions. Pi does not verify them. */
+export interface PiToolAnnotations {
+  readOnlyHint?: boolean;
+  destructiveHint?: boolean;
+  idempotentHint?: boolean;
+  openWorldHint?: boolean;
+}
+
+/** The group a tool belongs to; codemode's `describeNamespace()` looks tools up by it. */
+export interface PiToolNamespace {
+  name: string;
+  aliases?: readonly string[];
+  description?: string;
+  instructions?: string;
+}
+
 /** The slice of Pi's extension API the extension uses. */
 export interface PiExtensionApiLike {
   registerTool(tool: {
     name: string;
     label: string;
     description: string;
+    /** One-line snippet for the default system prompt's available-tools section. */
+    readonly promptSnippet?: string;
+    /** Guideline bullets appended to the default system prompt while the tool is active. */
+    readonly promptGuidelines?: readonly string[];
+    /** How the model reaches the tool. Default `"direct"`. */
+    exposure?: PiToolExposure;
+    /** Group the tool belongs to, for codemode's namespace lookup. */
+    namespace?: PiToolNamespace;
+    /** Hints for permission extensions; Pi does not verify them. */
+    annotations?: PiToolAnnotations;
+    /** Whether registering the tool activates it. Only meaningful for `direct`. */
+    defaultActive?: boolean;
+    /** Per-tool concurrency override. */
+    executionMode?: "sequential" | "parallel";
     parameters: object;
     execute(
       toolCallId: string,
@@ -67,14 +110,34 @@ export interface PiExtensionApiLike {
         };
       },
     ): Promise<UntrustedValue>;
+    /** Compact rendering of the tool call; throws to fall back to Pi's own rendering. */
+    renderCall?(args: UntrustedValue, theme: UntrustedValue, context: UntrustedValue): UntrustedValue;
+    /** Rendering of the tool result; throws to fall back to Pi's own rendering. */
+    renderResult?(
+      result: UntrustedValue,
+      options: { readonly expanded: boolean; readonly isPartial: boolean },
+      theme: UntrustedValue,
+      context: UntrustedValue,
+    ): UntrustedValue;
   }): void;
   registerCommand?(name: string, command: {
     description: string;
     handler(args: string, context: { ui: { notify(message: string, type: "info" | "error"): void } }): Promise<void>;
   }): void;
-  on(event: string, handler: (...args: any[]) => UntrustedValue): void;
+  /** Returns an unsubscribe function in Pi; the extension relies on that return type only loosely. */
+  on(event: string, handler: (...args: any[]) => UntrustedValue): () => void;
   getActiveTools?(): string[];
   setActiveTools?(names: string[]): void;
+  /** Absent on older hosts; the extension probes it with `isCallable` before use. */
+  sendMessage?(
+    message: {
+      customType: string;
+      content: UntrustedValue;
+      display?: boolean;
+      details?: UntrustedValue;
+    },
+    options?: { triggerTurn?: boolean; deliverAs?: "steer" | "followUp" | "nextTurn" },
+  ): void;
 }
 
 /** A Pi extension entrypoint: registers the tools and lifecycle handlers. */
@@ -119,11 +182,12 @@ export const PI_EVIDENCE_PARAMETERS: Readonly<object>;
 export const PI_VISIBILITY_PARAMETERS: Readonly<object>;
 
 /**
- * Build the extension `pi install npm:betterwright` loads: registers
- * `browser`, `browser_download`, `browser_evidence`, `browser_visibility`, and `browser_login`
- * (the last only when the vault is enabled), keeps one browser session
- * alive, and appends the operator guidance to the system prompt.
- * See SETUP.md §2.
+ * Build the extension `pi install npm:betterwright` loads: registers `browser`,
+ * `browser_evidence`, `browser_visibility`, and `browser_login` (the last only
+ * when the vault is enabled) with `deferred` exposure, so no description or
+ * guidance reaches the request until a host reaches them. The operating
+ * guidance ships as the `betterwright-browser` Pi skill in `pi-skills/`; the
+ * extension injects no system prompt of its own. See SETUP.md §2.
  */
 export function createPiExtension(options?: PiExtensionOptions): PiExtension;
 

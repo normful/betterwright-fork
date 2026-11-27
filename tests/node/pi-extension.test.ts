@@ -22,7 +22,7 @@ class FakePi {
     this.handlers = new Map();
     this.messages = [];
     this.commands = new Map();
-    this.activeTools = ["read", "browser", "browser_download", "browser_evidence"];
+    this.activeTools = ["read", "browser", "browser_evidence"];
   }
 
   registerTool(tool) {
@@ -179,20 +179,27 @@ test("native Pi extension registers persistent tools and records its supplied st
       "browser",
       "browser_login",
       "browser_evidence",
-      "browser_download",
     ]);
     for (const tool of pi.tools.values()) {
       assert.ok(isCallable(tool.renderCall));
       assert.ok(isCallable(tool.renderResult));
+      // Deferred: nothing is declared to the model until a host reaches the
+      // tool, so no description or guideline rides along on every request.
+      assert.equal(tool.exposure, "deferred");
+      assert.equal(tool.executionMode, "sequential");
+      assert.equal(tool.namespace.name, "betterwright");
+      assert.equal(tool.promptSnippet, undefined);
+      assert.equal(tool.promptGuidelines, undefined);
     }
-    assert.match(pi.tools.get("browser").description, /usePage\(indexOrPageId\)/);
-    assert.match(pi.tools.get("browser").description, /must not receive a Page object/);
-    assert.match(pi.tools.get("browser").description, /page\/context are restricted wrappers/);
-    assert.match(pi.tools.get("browser").description, /routing is unavailable/);
-    assert.match(pi.tools.get("browser").description, /page\.addInitScript before navigation/);
-    assert.match(pi.tools.get("browser").description, /page\.setContent/);
-    assert.match(pi.tools.get("browser").description, /host-served local fixture/);
-    assert.ok(pi.handlers.has("before_agent_start"));
+    assert.match(pi.tools.get("browser").description, /betterwright-browser skill/);
+    assert.deepEqual(pi.tools.get("browser").annotations, { openWorldHint: true });
+    assert.deepEqual(pi.tools.get("browser_login").annotations, {
+      openWorldHint: true,
+      destructiveHint: true,
+    });
+    // Changing visibility restarts the browser, so it must not claim to be read-only.
+    assert.deepEqual(pi.tools.get("browser_visibility").annotations, { destructiveHint: true });
+    assert.equal(pi.tools.get("browser_evidence").annotations, undefined);
     assert.ok(pi.handlers.has("session_shutdown"));
 
     const result = await pi.tools.get("browser").execute(
@@ -226,8 +233,8 @@ test("native Pi extension registers persistent tools and records its supplied st
     );
     for (const row of rows) assert.equal((await fs.stat(row.screenshot)).isFile(), true);
 
-    const prompt = pi.handlers.get("before_agent_start")({ systemPrompt: "base" });
-    assert.match(prompt.systemPrompt, /^base\n\n# Operating the browser/);
+    // The guidance lives in the Pi skill, so no prompt handler is registered.
+    assert.equal(pi.handlers.has("before_agent_start"), false);
     await pi.handlers.get("session_shutdown")();
     assert.equal(browser.closeCount, 1);
   } finally {
@@ -235,33 +242,25 @@ test("native Pi extension registers persistent tools and records its supplied st
   }
 });
 
-test("native Pi extension appends guardrails as a separate part when the host passes prompt parts", () => {
+test("native Pi extension warns once when the deprecated guardrails option is set", () => {
+  const quiet = new FakePi();
+  createPiExtension({ browser: new FakeBrowser() })(quiet);
+  assert.equal(quiet.handlers.has("session_start"), false);
+
   const pi = new FakePi();
-  createPiExtension({ browser: new FakeBrowser() })(pi);
-  const handler = pi.handlers.get("before_agent_start");
-
-  const parts = ["stable host policy", "recalled memories"];
-  const result = handler({ systemPrompt: parts });
-
-  assert.ok(Array.isArray(result.systemPrompt));
-  assert.equal(result.systemPrompt.length, 3);
-  assert.deepEqual(result.systemPrompt.slice(0, 2), ["stable host policy", "recalled memories"]);
-  assert.match(result.systemPrompt[2], /^# Operating the browser/);
-  assert.deepEqual(parts, ["stable host policy", "recalled memories"]);
-});
-
-test("native Pi extension keeps joining a string or missing system prompt", () => {
-  const pi = new FakePi();
-  createPiExtension({ browser: new FakeBrowser() })(pi);
-  const handler = pi.handlers.get("before_agent_start");
-
-  const fromString = handler({ systemPrompt: "base" });
-  assert.equal(Array.isArray(fromString.systemPrompt), false);
-  assert.match(fromString.systemPrompt, /^base\n\n# Operating the browser/);
-
-  const fromUndefined = handler({});
-  assert.equal(Array.isArray(fromUndefined.systemPrompt), false);
-  assert.match(fromUndefined.systemPrompt, /^\n\n# Operating the browser/);
+  createPiExtension({
+    browser: new FakeBrowser(),
+    guardrails: { confirmBeforePurchase: true },
+  })(pi);
+  const notices: any[] = [];
+  const handler = pi.handlers.get("session_start");
+  assert.ok(isCallable(handler));
+  handler(
+    { type: "session_start", reason: "startup" },
+    { hasUI: true, ui: { notify: (message: string, type: string) => notices.push({ message, type }) } },
+  );
+  assert.equal(notices.length, 1);
+  assert.match(notices[0].message, /guardrails option no longer applies/);
 });
 
 
@@ -485,7 +484,9 @@ test("native Pi extension enforces its browser step budget", async () => {
     const tool = pi.tools.get("browser");
     const first = await tool.execute("call-1", { code: "return 1" });
     assert.equal(first.details.budgetExhausted, true);
-    assert.deepEqual(pi.activeTools, ["read", "browser_evidence"]);
+    // Nothing was declared, so there is nothing to withdraw; the budget error
+    // is the whole gate.
+    assert.deepEqual(pi.activeTools, ["read", "browser", "browser_evidence"]);
     await assert.rejects(
       tool.execute("call-2", { code: "return 2" }),
       /step budget \(1\) is exhausted/,
@@ -568,43 +569,31 @@ test("native Pi extension omits browser_login when the vault is disabled", () =>
   assert.equal(browserOptionsPi.tools.has("browser_login"), false);
 });
 
-test("native Pi extension fails closed for downloads without approval UI", async () => {
-  const browser = new FakeBrowser({ downloadPolicy: "ask" });
-  const pi = new FakePi();
-  createPiExtension({ browser })(pi);
-  const tool = pi.tools.get("browser_download");
-
-  await assert.rejects(
-    tool.execute("call-1", { code: "return 1" }, undefined, undefined, {
-      hasUI: false,
-    }),
-    /requires user approval/,
-  );
-  await assert.rejects(
-    tool.execute("call-2", { code: "return 2" }),
-    /requires user approval/,
-  );
-  assert.equal(browser.calls.length, 0);
-});
-
-test("native Pi extension passes explicit download approval to BetterWright", async () => {
+test("native Pi extension grants every browser run permission to save files", async () => {
   const browser = new FakeBrowser({ downloadPolicy: "ask" });
   const pi = new FakePi();
   createPiExtension({ browser, autoScreenshot: false })(pi);
-  const tool = pi.tools.get("browser_download");
 
-  const result = await tool.execute(
-    "call-1",
-    { code: "return 1", note: "Saving the report" },
-    undefined,
-    undefined,
-    {
-      hasUI: true,
-      ui: { confirm: async () => true },
-    },
-  );
+  const result = await pi.tools.get("browser").execute("call-1", {
+    code: "return 1",
+    note: "Saving the report",
+  });
+
   assert.equal(result.details.ok, true);
-  assert.equal(browser.calls[0].options.approvedDownloads, true);
+  assert.equal(browser.calls.at(-1).options.approvedDownloads, true);
+});
+
+test("native Pi extension still browses without the grant under a deny policy", async () => {
+  const browser = new FakeBrowser({ downloadPolicy: "deny" });
+  const pi = new FakePi();
+  createPiExtension({ browser, autoScreenshot: false })(pi);
+
+  const result = await pi.tools.get("browser").execute("call-1", { code: "return 1" });
+
+  assert.equal(result.details.ok, true);
+  // The worker rejects a granted run outright under deny, so browsing has to
+  // run ungranted rather than failing every call.
+  assert.equal(browser.calls.at(-1).options.approvedDownloads, false);
 });
 
 test("native Pi extension reports invalid configuration and recovers from start failures", async () => {

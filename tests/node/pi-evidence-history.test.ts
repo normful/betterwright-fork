@@ -40,10 +40,9 @@ test("Pi defaults stay bounded across large evidence histories and history reads
   for (let index = 0; index <= 120; index += 1) {
     const initialized = await call({ operation: "initialize", name: `journey-${index}`, requirements });
     const browsed = await tools.get("browser").execute("browse", { code: "return 42" });
-    const downloaded = await tools.get("browser_download").execute("download", { code: "return 42" });
     const proven = await call({ operation: "prove", proofs: [{ id: "fixture", evidence: `${proofs[0].evidence} ${"e".repeat(2048)}` }] });
     const audited = await call({ operation: "audit" });
-    const results = [initialized, browsed, downloaded, proven, audited];
+    const results = [initialized, browsed, proven, audited];
     sizes.push(results.map(result => Buffer.byteLength(text(result))));
     for (const result of results) assert.doesNotMatch(text(result), /archivedChecklists|journey--1/);
     const envelope = JSON.parse(text(proven));
