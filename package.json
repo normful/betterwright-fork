@@ -86,6 +86,7 @@
     "!dist/src/cdpfree",
     "types",
     "skills",
+    "pi-skills",
     "docs/*.md",
     "examples/typescript",
     "SETUP.md",
@@ -126,6 +127,9 @@
   "pi": {
     "extensions": [
       "./dist/src/pi-extension.js"
+    ],
+    "skills": [
+      "./pi-skills"
     ]
   },
   "dependencies": {
