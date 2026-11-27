@@ -84,6 +84,7 @@
   "files": [
     "dist",
     "!dist/src/cdpfree",
+    "src",
     "types",
     "skills",
     "pi-skills",
@@ -126,7 +127,7 @@
   },
   "pi": {
     "extensions": [
-      "./dist/src/pi-extension.js"
+      "./src/pi-extension.ts"
     ],
     "skills": [
       "./pi-skills"

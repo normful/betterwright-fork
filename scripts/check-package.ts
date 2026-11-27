@@ -100,6 +100,7 @@ try {
     "skills/browser-console/SKILL.md",
     "skills/checkout-verification/SKILL.md",
     "skills/full-stack-e2e-review/SKILL.md",
+    "src/pi-extension.ts",
   ];
   const missing = required.filter((name) => !paths.has(name));
   if (missing.length) throw new Error(`npm tarball is missing: ${missing.join(", ")}`);
@@ -112,7 +113,7 @@ try {
     ),
     ...(manifest.pi?.extensions || []),
   ]
-    .filter((target) => isString(target) && target.endsWith(".js"))
+    .filter((target) => isString(target) && /\.(?:js|ts)$/.test(target))
     .map((target) => target.replace(/^\.\//, ""));
   const missingTargets = [...new Set(runtimeTargets)].filter((target) => !paths.has(target));
   if (missingTargets.length) {
@@ -123,14 +124,20 @@ try {
   // they carry session context, competitor research, and operator IPs. Keeping
   // them out of the tarball is enforced here because `files` uses a docs glob.
   //
-  // `examples/` is the one place shipped `.ts` is intentional: the examples are
-  // consumer-facing TypeScript, run directly by Bun. Our own sources must still
-  // never ship as TypeScript.
+  // `examples/` and `src/` are the two places shipped `.ts` is intentional.
+  // `examples/` are consumer-facing samples run directly by Bun. `src/` ships
+  // because the Pi extension entry in `pi.extensions` names the TypeScript
+  // source rather than `dist`: Pi compiles the entry itself, so a git-installed
+  // package needs no build step, and the published tarball has to carry the
+  // same file to keep both install paths identical.
   const forbidden = [...paths].filter((name) =>
     /(^|\/)(node_modules|tests|artifacts|internal|\.betterwright)(\/|$)/.test(name) ||
     /(^|\/)(HANDOFF-|.*-handoff\.md$)/.test(name) ||
-    /^(?:src|bin)\//.test(name) ||
-    (name.endsWith(".ts") && !name.endsWith(".d.ts") && !name.startsWith("examples/")),
+    /^bin\//.test(name) ||
+    (name.endsWith(".ts") &&
+      !name.endsWith(".d.ts") &&
+      !name.startsWith("examples/") &&
+      !name.startsWith("src/")),
   );
   if (forbidden.length) throw new Error(`npm tarball contains private/dev files: ${forbidden.join(", ")}`);
 
@@ -149,7 +156,10 @@ try {
   if (leaks.length)
     throw new Error(`npm tarball leaks routable IP addresses:\n- ${leaks.join("\n- ")}`);
 
-  if (packed.size > 1_000_000) throw new Error(`npm tarball is unexpectedly large: ${packed.size} bytes`);
+  // The shipped `src/` tree (see the manifest comment above) adds roughly half a
+  // megabyte compressed. This cap still catches accidental bloat, such as a
+  // stray artifact tree or a bundled browser, while leaving room for sources.
+  if (packed.size > 1_500_000) throw new Error(`npm tarball is unexpectedly large: ${packed.size} bytes`);
 
   const installRoot = path.join(temp, "install");
   fs.mkdirSync(installRoot);

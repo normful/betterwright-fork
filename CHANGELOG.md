@@ -18,6 +18,15 @@ Releases before 1.1.3 predate this file; their notes live on the
 
 ### Changed
 
+- **The Pi extension entry names its TypeScript source, not its build output.**
+  `pi.extensions` is now `./src/pi-extension.ts`, and the published tarball ships
+  `src/` so both install paths carry the same file. Pi compiles the entry
+  itself, so installing from git no longer needs `bun run build` first; before
+  this, a git install had no `dist/` and Pi silently skipped the missing path,
+  registering no BetterWright tool at all. `dist` still backs `main`, `bin`,
+  `exports`, and the CLI. `scripts/check-package.ts` now validates `.ts`
+  runtime targets, allows `src/` in the tarball, and raises its size cap from
+  1,000,000 to 1,500,000 bytes.
 - **The Pi extension's tool names are prefixed, and the visibility command is
   renamed.** `browser` → `betterwright_browser`, `browser_login` →
   `betterwright_browser_login`, `browser_evidence` →

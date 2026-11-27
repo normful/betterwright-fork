@@ -74,7 +74,19 @@ else {
     failures.push(`dist contains source or alternate-module files: ${nonRuntime.join(", ")}`);
   }
 
+  // Pi compiles its own extension entry, so a `.ts` target is shipped source and
+  // must live in `src/`. Everything else is compiled output and must live in
+  // `dist/`.
   for (const target of runtimeTargets()) {
+    const isTypeScriptTarget = target.endsWith(".ts");
+    if (isTypeScriptTarget) {
+      if (!target.startsWith("src/") || target.endsWith(".d.ts")) {
+        failures.push(`TypeScript package target must use src/: ${target}`);
+      } else if (!fs.existsSync(path.join(root, target))) {
+        failures.push(`TypeScript package target is missing: ${target}`);
+      }
+      continue;
+    }
     if (!target.startsWith("dist/")) {
       failures.push(`runtime package target must use dist/: ${target}`);
     } else if (!fs.existsSync(path.join(root, target))) {
